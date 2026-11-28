@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pesca Setúbal — melhores dias para pescar</title>
+  <meta name="description" content="Dashboard de pesca para Setúbal, Sesimbra e arredores: marés, solunar, vento e ondulação com nota diária.">
+  <meta name="theme-color" content="#0b1a2a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img class="logo" src="icons/icon.svg" alt="">
+      <div>
+        <h1>Pesca Setúbal</h1>
+        <p class="sub" id="updated">A carregar…</p>
+      </div>
+    </div>
+    <div class="controls">
+      <label class="sel">
+        <span class="sr">Pesqueiro</span>
+        <select id="spot"></select>
+      </label>
+      <div class="seg" id="mode" role="radiogroup" aria-label="Tipo de pesca"></div>
+      <button class="icon-btn" id="refresh" title="Atualizar dados" aria-label="Atualizar dados">⟳</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="error" class="error" hidden></div>
+
+    <section class="now card" id="now" aria-label="Agora"></section>
+
+    <section class="hero card" id="hero" aria-label="Melhor dia"></section>
+
+    <section class="days-wrap" aria-label="Próximos dias">
+      <div class="sec-head">
+        <h2>Próximos 10 dias</h2>
+        <div class="seg small" id="sort" role="radiogroup" aria-label="Ordenar">
+          <button data-v="date" role="radio">Por data</button>
+          <button data-v="score" role="radio">Por nota</button>
+        </div>
+      </div>
+      <div class="days" id="days"></div>
+    </section>
+
+    <section class="detail card" id="detail" aria-label="Detalhe do dia"></section>
+
+    <section class="card about">
+      <details>
+        <summary>Como é calculada a nota?</summary>
+        <div class="about-body">
+          <p><b>Atividade do peixe</b> (por hora): 35% períodos solunares (trânsito da lua = período maior de 2 h; nascer/ocaso da lua = período menor de 1 h), 35% movimento da maré (mais corrente = melhor, com bónus na enchente e perto da preia-mar), 15% luz (alvorada e ocaso) e 15% tendência da pressão (a descer devagar é o ideal).</p>
+          <p><b>Condições</b> multiplicam essa atividade: vento, rajadas, ondulação e probabilidade de chuva. Os limites mudam com o tipo de pesca — de barco o vento e as ondas pesam muito mais; no estuário a ondulação quase não conta.</p>
+          <p><b>Nota do dia</b>: (40% melhor janela de 2 h + 35% fase da lua + 25% amplitude da maré) × condições médias entre as 6 h e as 21 h. Lua nova/cheia e marés vivas sobem a nota; quartos de lua e marés mortas baixam. +3 pontos quando um período maior coincide com a alvorada ou o ocaso. Dias com tempo muito mau ficam limitados a 30. Hoje só conta o que falta do dia.</p>
+          <p><b>Marés</b>: curva do modelo Open-Meteo Marine calibrada para o porto (atraso e zero hidrográfico). O coeficiente é estimado pela amplitude. Erro típico ±10 min / ±0,1 m.</p>
+          <p class="warn">⚠️ Previsões indicativas para pesca desportiva. <b>Não servem para navegação.</b> Confirme sempre o aviso de mau tempo do IPMA e as tabelas oficiais do Instituto Hidrográfico antes de sair.</p>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    Dados meteorológicos e do mar: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).
+    Sol e lua calculados no próprio dispositivo.
+  </footer>
+
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
