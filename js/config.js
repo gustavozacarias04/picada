@@ -5,7 +5,7 @@ export const SITE = {
   name: 'Picada',
   tagline: 'Previsão de pesca e marés para a costa portuguesa',
   // endereço público (canonical e sitemap). Ao ligar o domínio .pt, mudar só aqui.
-  url: 'https://gustavozacarias04.github.io/pesca-setubal/',
+  url: 'https://gustavozacarias04.github.io/picada/',
   // canal público de Telegram (ex.: 'https://t.me/picadapt'); vazio = escondido
   telegram: '',
   // registo de capturas (Supabase): URL do projeto e chave pública "anon".

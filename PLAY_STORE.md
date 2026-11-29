@@ -11,7 +11,7 @@ A app Android é o próprio site dentro de uma *Trusted Web Activity* (TWA): abr
 
 ## O que é preciso decidir/fazer (só tu podes)
 
-1. **Domínio próprio primeiro.** A Google exige o ficheiro `/.well-known/assetlinks.json` na **raiz** do domínio. Em `gustavozacarias04.github.io/pesca-setubal/` a raiz é `gustavozacarias04.github.io`, que não é este repositório. Com `picada.pt` (ou outro) já funciona.
+1. **Domínio próprio primeiro.** A Google exige o ficheiro `/.well-known/assetlinks.json` na **raiz** do domínio. Em `gustavozacarias04.github.io/picada/` a raiz é `gustavozacarias04.github.io`, que não é este repositório. Com `picada.pt` (ou outro) já funciona.
 2. **Conta de programador Google Play**: pagamento único de 25 USD, verificação de identidade e, para contas pessoais novas, um teste fechado com 12 testadores durante 14 dias antes de publicar.
 
 ## Passos

@@ -2,7 +2,7 @@
 
 Previsão de pesca e marés para **58 pesqueiros da costa continental portuguesa**, de Caminha a Vila Real de Santo António. Cada pesqueiro tem uma nota de 0 a 100 por dia e por hora, que cruza **13 fontes**: marés calibradas, solunar, 7 modelos meteorológicos, o ensemble do ECMWF, 5 modelos de ondulação e o IPMA.
 
-**Live:** https://gustavozacarias04.github.io/pesca-setubal/ (cada pesqueiro tem o seu endereço, por ex. `/sesimbra/`, `/nazare/`)
+**Live:** https://gustavozacarias04.github.io/picada/ (cada pesqueiro tem o seu endereço, por ex. `/sesimbra/`, `/nazare/`)
 
 ## Como funciona
 
