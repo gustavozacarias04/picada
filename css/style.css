@@ -988,3 +988,75 @@ a { color: var(--accent); }
 .hero-waves .w1 { fill: rgba(86, 200, 245, .07); }
 .hero-waves .w2 { fill: rgba(43, 143, 214, .13); }
 .pt-map circle { transition: r .15s var(--ease), fill .35s; }
+
+/* ===== gráfico e zona técnica ===== */
+/* cada gráfico ocupa a largura toda, com uma coluna ao lado para o detalhe e a legenda */
+.cpanel { display: grid; gap: var(--sp-4); }
+@media (min-width: 1000px) { .cpanel { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--sp-5); align-items: start; } }
+.c-main { min-width: 0; }
+.c-main .p-title { margin-bottom: var(--sp-3); flex-wrap: wrap; }
+.c-hint { font-weight: 500; }
+.c-side { display: grid; gap: var(--sp-4); align-content: start; min-width: 0; }
+.c-side p { margin: 0; }
+.c-side .hd { margin: 0; padding: var(--sp-3); border: 0; border-radius: 12px; background: var(--fill-2); }
+.c-side .hd .kv { grid-template-columns: 1fr 1fr; }
+.c-side .hd .kv > div { background: var(--fill); }
+.c-now-box { display: grid; gap: 2px; padding: var(--sp-3); border-radius: 12px; background: var(--fill-2); }
+.c-now-box .k { font-size: var(--fs-xs); color: var(--muted); font-weight: 700; }
+.c-now-box b { font-size: var(--fs-lg); display: flex; align-items: center; gap: 6px; }
+.c-now-box .muted { font-size: var(--fs-sm); }
+
+/* legenda: lista com amostra + explicação curta */
+ul.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: var(--fs-xs); color: var(--muted); }
+ul.legend li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; align-items: start; line-height: 1.4; }
+ul.legend li b { color: var(--text); font-weight: 600; margin-right: 4px; }
+ul.legend i { display: block; width: 18px; height: 10px; border-radius: 3px; margin: 4px 0 0; }
+ul.legend i.ln { height: 3px; margin-top: 7px; border-radius: 2px; }
+ul.legend i.dash { height: 0; border-top: 2px dashed var(--sun); margin-top: 8px; background: none; }
+
+/* desenho dos gráficos */
+.chart text { fill: #8aa3bb; font-size: 11.5px; }
+.c-night { fill: rgba(0, 4, 10, .3); }
+.c-vgrid { stroke: rgba(150, 190, 230, .06); }
+.c-grid { stroke: rgba(150, 190, 230, .12); stroke-dasharray: 2 4; }
+.c-axis { stroke: rgba(150, 190, 230, .22); }
+.c-lane { font-size: 10.5px !important; fill: #6f8aa4 !important; font-weight: 600; }
+.c-best { fill: rgba(63, 214, 138, .08); }
+.c-bestp rect { fill: rgba(63, 214, 138, .9); }
+.c-bestp text { fill: #052814 !important; font-size: 10.5px !important; font-weight: 800; }
+.c-moon rect { fill: #b7a6ff; }
+.c-moon text { fill: #1d1445 !important; font-size: 10.5px !important; font-weight: 800; }
+.c-moon2 rect { fill: #b7a6ff; opacity: .4; }
+.c-tide { fill: none; stroke: #6fd0ff; stroke-width: 2.4; stroke-linejoin: round; }
+.c-hw { fill: #fff; stroke: #4cc0f0; stroke-width: 2; }
+.c-lw { fill: #0c1a2a; stroke: #9db3c8; stroke-width: 2; }
+.c-ext { fill: var(--text) !important; font-size: 12px !important; font-weight: 700; paint-order: stroke; stroke: #0c1a2a; stroke-width: 4px; stroke-linejoin: round; }
+.c-sun { fill: #ffcf6b !important; font-size: 10.5px !important; font-weight: 600; }
+.c-selcol { fill: rgba(255, 255, 255, .06); }
+.hcell { cursor: pointer; opacity: .88; transition: opacity .15s; }
+.hcell:hover { opacity: 1; stroke: none; }
+.hcell.on { opacity: 1; stroke: #fff; stroke-width: 1.5; }
+.c-selv { fill: var(--text) !important; font-weight: 800; font-size: 11.5px !important; }
+.c-now-t { font-size: 10.5px !important; }
+.c-zone-bad { fill: rgba(245, 154, 74, .06); }
+.c-thr { stroke: rgba(245, 154, 74, .45); stroke-dasharray: 6 4; }
+.c-thr-t { fill: rgba(245, 154, 74, .9) !important; font-size: 10.5px !important; font-weight: 600; }
+.c-band-models { fill: rgba(86, 200, 245, .14); }
+.c-band-ens { fill: rgba(86, 200, 245, .22); }
+.c-wind { stroke: var(--accent); stroke-width: 2.6; stroke-linejoin: round; }
+.c-wave { stroke: #6fd0ff; stroke-width: 2.6; stroke-linejoin: round; }
+.c-rain { fill: #4f8fe0; opacity: .6; } .c-rain.on { opacity: 1; }
+.c-sel { fill: #fff; stroke: #0c1a2a; stroke-width: 2; }
+.cross { stroke: #fff; stroke-opacity: .4; stroke-width: 1; }
+
+/* painéis de baixo: três colunas no computador */
+.grid3 { display: grid; gap: var(--sp-4); }
+@media (min-width: 900px) { .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } }
+.kv > .wide { grid-column: 1 / -1; }
+.kv .wide .v span + span::before { content: '·'; margin: 0 6px; color: var(--muted); }
+.list .tag { min-width: 64px; }
+
+@media (max-width: 640px) {
+  .chart { min-width: 640px; }
+  .chart-wrap { scrollbar-width: thin; }
+}

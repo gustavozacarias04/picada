@@ -275,33 +275,39 @@ function renderTab() {
 // ----- O dia: gráfico único + marés, sol e lua, IPMA -----
 function tabDia(d) {
   const sel = selHour(d), ip = d.ip, city = ip.city, acc = spotObj().tideAcc;
-  return `<div class="grid2">
-    <div class="stack"><div class="panel">
-      <div class="p-title">Ao longo do dia <span class="muted">— toca numa hora</span></div>
-      <div class="chart-wrap">${tideChart(d, state.model.tide, sel, tm, n1)}</div>
-      <div class="legend">
-        <span><i style="background:linear-gradient(90deg,var(--s-low),var(--s-ok),var(--s-exc))"></i>Nota de cada hora (em baixo)</span>
-        <span><i class="ln" style="background:#6fd0ff"></i>Altura da maré</span>
-        <span><i style="background:var(--accent)"></i>Lua a favor (período solunar)</span>
-        <span><i style="background:#12304c"></i>Dia</span>
+  return `<div class="stack">
+    <div class="panel cpanel">
+      <div class="c-main">
+        <div class="p-title">${I.chart()} O dia hora a hora <span class="muted c-hint">— toca numa hora para ver o detalhe</span></div>
+        <div class="chart-wrap">${tideChart(d, state.model.tide, sel, tm, n1)}</div>
       </div>
-      <div id="hd">${hourDetail(d, sel)}</div>
-    </div></div>
-    <div class="stack">
+      <aside class="c-side">
+        <div id="hd">${hourDetail(d, sel)}</div>
+        <ul class="legend">
+          <li><i class="sw" style="background:rgba(63,214,138,.55)"></i><span><b>Melhores horas</b> as 2 janelas com nota mais alta</span></li>
+          <li><i class="sw" style="background:#b7a6ff"></i><span><b>Lua a favor</b> períodos em que o peixe costuma comer mais</span></li>
+          <li><i class="ln" style="background:#6fd0ff"></i><span><b>Maré</b> ▲ cheia, ▼ vazia</span></li>
+          <li><i class="sw" style="background:linear-gradient(90deg,var(--s-low),var(--s-ok),var(--s-exc))"></i><span><b>Nota de cada hora</b> barra mais alta = melhor</span></li>
+          <li><i class="sw" style="background:#02070d"></i><span><b>Noite</b></span></li>
+        </ul>
+      </aside>
+    </div>
+    <div class="grid3">
       <div class="panel"><div class="p-title">${I.tide()} Marés</div>
-        <div class="list">${d.ext.map((e) => `<div class="li"><span class="l"><span class="tag ${e.type}">${e.type === 'HW' ? 'Preia-mar' : 'Baixa-mar'}</span><b>${tm(e.time)}</b></span><span>${n1(e.h)} m</span></div>`).join('')}</div>
+        <div class="list">${d.ext.map((e) => `<div class="li"><span class="l"><span class="tag ${e.type}">${e.type === 'HW' ? I.up() + 'Cheia' : I.dn() + 'Vazia'}</span><b>${tm(e.time)}</b></span><span>${n1(e.h)} m</span></div>`).join('')}</div>
         <p class="small muted" style="margin:8px 0 0">${d.co ? (d.co.coef >= 80 ? 'Marés vivas' : d.co.coef < 50 ? 'Marés mortas' : 'Marés médias') + ` (coeficiente ${d.co.coef}). ` : ''}${acc ? `Precisão medida aqui: ±${n0(acc.meanMin)} min. <a href="precisao/">Como medimos</a>` : ''}</p></div>
       <div class="panel"><div class="p-title">${I.sun()} Sol e lua</div>
         <div class="kv">
           <div><div class="k">Nascer do sol</div><div class="v">${tm(d.sunrise)}</div></div>
           <div><div class="k">Pôr do sol</div><div class="v">${tm(d.sunset)}</div></div>
-          <div><div class="k">Lua</div><div class="v">${moonSvg(d.a.phase, d.a.illumination, 18)} ${d.a.name}</div></div>
-          <div><div class="k">Lua a favor</div><div class="v small">${d.periods.filter((p) => p.kind === 'major').map((p) => `${tm(p.start)}–${tm(p.end)}`).join(' · ') || '—'}</div></div>
+          <div class="wide"><div class="k">Lua</div><div class="v">${moonSvg(d.a.phase, d.a.illumination, 18)} ${d.a.name}</div></div>
+          <div class="wide"><div class="k">Lua a favor</div><div class="v">${d.periods.filter((p) => p.kind === 'major').map((p) => `<span>${tm(p.start)}–${tm(p.end)}</span>`).join('') || '—'}</div></div>
         </div></div>
       <div class="panel"><div class="p-title">${I.shield()} IPMA (oficial)</div>
         ${ip.warnings.length ? ip.warnings.map((w) => `<div class="warnbox lv${({ yellow: 1, orange: 2, red: 3 })[w.awarenessLevelID]}" style="margin-bottom:8px">${I.alert()}<div><b>Aviso ${LEVEL_PT[w.awarenessLevelID]}: ${w.awarenessTypeName}</b><br><span class="muted small">${dt(w.start)} → ${dt(w.end)}</span></div></div>`).join('') : `<p class="small" style="margin:0 0 8px">${I.check()} Sem avisos para este dia.</p>`}
         ${city ? `<p class="small" style="margin:0">${IPMA_WEATHER[city.idWeatherType] || ''} · ${n0(+city.tMin)}–${n0(+city.tMax)}° · vento ${IPMA_WIND[city.classWindSpeed] || '—'} de ${city.predWindDir} · chuva ${n0(+city.precipitaProb)}%</p>` : '<p class="small muted" style="margin:0">O IPMA só publica previsão para 5 dias.</p>'}
       </div>
+    </div>
       <details class="panel more"><summary>Porquê esta nota?</summary>
         <div class="factors" style="margin-top:10px">
           ${factor('Melhores horas', d.parts.best)}${factor('Fase da lua', d.parts.moon)}${factor('Força da maré', d.parts.amp)}${factor('Tempo e mar', d.parts.cond)}
@@ -309,7 +315,7 @@ function tabDia(d) {
         <p class="small muted">A nota do dia junta a melhor janela de 2 horas, a fase da lua e a força da maré, e baixa se o vento, as ondas ou a chuva atrapalharem. <a href="precisao/">Quanto acertamos</a></p>
         ${reasonsHtml(d.chips, 10)}
       </details>
-    </div></div>`;
+  </div>`;
 }
 
 function hourDetail(d, t) {
@@ -336,20 +342,38 @@ function hourDetail(d, t) {
 // ----- Tempo e mar: vento, ondas, tabela e fontes -----
 function tabTempo(d) {
   const sel = selHour(d);
+  const h = d.hours.find((q) => q.t === sel), c = h?.c;
   return `<div class="stack">
-    <div class="grid2">
-      <div class="panel">
-        <div class="p-title">${I.wind()} Vento (km/h) e chuva</div>
+    <div class="panel cpanel">
+      <div class="c-main">
+        <div class="p-title">${I.wind()} Vento e chuva <span class="muted c-hint">— km/h</span></div>
         <div class="chart-wrap">${windChart(d, sel)}</div>
-        <div class="legend"><span><i class="ln" style="background:var(--accent)"></i>Vento previsto</span><span><i style="background:rgba(61,214,208,.24)"></i>Margem de incerteza</span><span><i class="dash"></i>Rajadas</span><span><i style="background:#4fa8e8"></i>Probabilidade de chuva</span></div>
-        <p class="small muted" style="margin:8px 0 0">Até 20 km/h é bom para pescar; acima de 30 km/h fica difícil, sobretudo de barco. Faixa estreita = os modelos concordam.</p>
       </div>
-      <div class="panel">
-        <div class="p-title">${I.wave()} Ondas (m)</div>
+      <aside class="c-side">
+        ${c ? `<div class="c-now-box"><span class="k">${tm(h.t)}–${tm(h.t + H)}</span><b>${windArrow(c.dir, 16)} ${n0(c.wind)} km/h ${compass(c.dir)}</b><span class="muted">rajadas ${n0(c.gust)} · chuva ${n0(c.rain)}%</span></div>` : ''}
+        <ul class="legend">
+          <li><i class="ln" style="background:var(--accent)"></i><span><b>Vento</b> o valor mais provável</span></li>
+          <li><i class="sw" style="background:rgba(86,200,245,.28)"></i><span><b>Margem</b> faixa estreita = os modelos concordam</span></li>
+          <li><i class="dash"></i><span><b>Rajadas</b></span></li>
+          <li><i class="sw" style="background:#4f8fe0"></i><span><b>Chuva</b> probabilidade em cada hora</span></li>
+        </ul>
+        <p class="small muted">Até 20 km/h é bom para pescar; acima de 30 km/h (zona laranja) fica difícil, sobretudo de barco.</p>
+      </aside>
+    </div>
+    <div class="panel cpanel">
+      <div class="c-main">
+        <div class="p-title">${I.wave()} Ondas <span class="muted c-hint">— altura em metros, período em segundos</span></div>
         <div class="chart-wrap">${waveChart(d, sel, d.ip.sea)}</div>
-        <div class="legend"><span><i class="ln" style="background:#6fd0ff"></i>Altura prevista</span><span><i style="background:rgba(61,214,208,.14)"></i>Margem de incerteza</span>${d.ip.sea ? '<span><i style="background:rgba(255,181,71,.25)"></i>Previsão do IPMA</span>' : ''}</div>
-        <p class="small muted" style="margin:8px 0 0">Da costa, 0,5–1,5 m é ideal (água mexida, peixe ativo); acima de 2,5 m é perigoso nas rochas. De barco, o melhor é abaixo de 1 m.${d.sst != null ? ` Água a ${n1(d.sst)}°.` : ''}</p>
       </div>
+      <aside class="c-side">
+        ${c?.hs != null ? `<div class="c-now-box"><span class="k">${tm(h.t)}–${tm(h.t + H)}</span><b>${n1(c.hs)} m · ${n0(c.tp)} s</b><span class="muted">${d.sst != null ? `água a ${n1(d.sst)}°` : ''}</span></div>` : ''}
+        <ul class="legend">
+          <li><i class="ln" style="background:#6fd0ff"></i><span><b>Altura prevista</b></span></li>
+          <li><i class="sw" style="background:rgba(86,200,245,.28)"></i><span><b>Margem</b> entre modelos</span></li>
+          ${d.ip.sea ? '<li><i class="sw" style="background:rgba(255,181,71,.3)"></i><span><b>IPMA</b> previsão oficial</span></li>' : ''}
+        </ul>
+        <p class="small muted">Da costa, 0,5–1,5 m é ideal (água mexida, peixe ativo); acima de 2,5 m é perigoso nas rochas. De barco, o melhor é abaixo de 1 m.</p>
+      </aside>
     </div>
     <details class="panel more"><summary>Hora a hora</summary>${hourTable(d, sel)}</details>
     <details class="panel more"><summary>De onde vêm os dados</summary>${sourcesHtml(d)}</details>
