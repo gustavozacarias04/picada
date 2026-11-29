@@ -22,9 +22,7 @@ export const WAVE_MODELS = [
 ];
 
 const IPMA = 'https://api.ipma.pt/open-data';
-export const IPMA_CITY = 1151200; // Setúbal
-export const IPMA_SEA = [1111026, 1151326]; // Lisboa costa, Sines costa
-export const IPMA_AREA = 'STB';
+export const IPMA_SEA = [1111026, 1151326]; // por omissão: Lisboa costa, Sines costa
 
 function om(base, params) {
   const u = new URL(base);
@@ -32,12 +30,45 @@ function om(base, params) {
   return u;
 }
 
-async function getJSON(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  const j = await r.json();
-  if (j && j.error) throw new Error(j.reason || 'erro');
-  return j;
+// pedidos com tempo limite e uma nova tentativa; os ficheiros nacionais do IPMA
+// (iguais para todos os pesqueiros) ficam em memória durante a execução
+const memo = new Map();
+export const clearMemo = () => memo.clear();
+// no servidor (construção do site) os pedidos ao ensemble são espaçados: a API limita por minuto
+let ensGap = 0, ensChain = Promise.resolve();
+export function configureFetch({ ensGapMs = 0, retries } = {}) { ensGap = ensGapMs; if (retries) defaultTries = retries; }
+let defaultTries = 2;
+const paced = (fn) => {
+  if (!ensGap) return fn();
+  const p = ensChain.then(fn);
+  ensChain = p.catch(() => {}).then(() => new Promise((r) => setTimeout(r, ensGap)));
+  return p;
+};
+async function getJSON(url, { tries = defaultTries, timeout = 25000, shared = false } = {}) {
+  const key = String(url);
+  if (shared && memo.has(key)) return memo.get(key);
+  const run = (async () => {
+    let last;
+    for (let k = 0; k < tries; k++) {
+      try {
+        const ctl = new AbortController();
+        const to = setTimeout(() => ctl.abort(), timeout);
+        const r = await fetch(url, { signal: ctl.signal }).finally(() => clearTimeout(to));
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        if (j && j.error) throw new Error(j.reason || 'erro');
+        return j;
+      } catch (e) {
+        last = e;
+        // 429 = demasiados pedidos: esperar mais tempo antes de tentar outra vez
+        const wait = /429/.test(e.message) ? 30000 * (k + 1) : 1500 * (k + 1);
+        if (k < tries - 1) await new Promise((res) => setTimeout(res, wait));
+      }
+    }
+    throw last;
+  })();
+  if (shared) { memo.set(key, run); run.catch(() => memo.delete(key)); }
+  return run;
 }
 
 export const SOURCE_LIST = [
@@ -46,7 +77,7 @@ export const SOURCE_LIST = [
   { id: 'ens', name: 'Ensemble ECMWF (51 cenários)', what: 'Probabilidade de vento forte e chuva' },
   { id: 'tide', name: 'Open-Meteo Marine', what: 'Nível do mar (maré) e temperatura da água' },
   { id: 'waves', name: '5 modelos de ondulação', what: 'Altura, período e direção das ondas' },
-  { id: 'ipmaCity', name: 'IPMA — previsão Setúbal', what: 'Previsão oficial 5 dias' },
+  { id: 'ipmaCity', name: 'IPMA — previsão oficial', what: 'Previsão diária para a cidade mais próxima (5 dias)' },
   { id: 'ipmaWarn', name: 'IPMA — avisos', what: 'Avisos meteorológicos do distrito' },
   { id: 'ipmaSea', name: 'IPMA — estado do mar', what: 'Ondulação e temp. da água oficiais (3 dias)' },
 ];
@@ -64,10 +95,15 @@ export async function fetchSources(spot) {
       models: WEATHER_MODELS.map((m) => m.id).join(','),
       hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,precipitation_probability,pressure_msl',
     })),
-    ens: () => getJSON(om('https://ensemble-api.open-meteo.com/v1/ensemble', {
-      latitude: spot.lat, longitude: spot.lng, forecast_days: days, models: 'ecmwf_ifs025',
-      hourly: 'wind_speed_10m,wind_gusts_10m,precipitation',
-    })),
+    // o ensemble tem malha de 0,25°: pesqueiros na mesma quadrícula partilham o pedido
+    ens: () => {
+      const u = om('https://ensemble-api.open-meteo.com/v1/ensemble', {
+        latitude: Math.round(spot.lat * 4) / 4, longitude: Math.round(spot.lng * 4) / 4, forecast_days: days, models: 'ecmwf_ifs025',
+        hourly: 'wind_speed_10m,wind_gusts_10m,precipitation',
+      });
+      if (memo.has(String(u))) return memo.get(String(u));
+      return paced(() => getJSON(u, { shared: true }));
+    },
     tide: () => getJSON(om('https://marine-api.open-meteo.com/v1/marine', {
       latitude: spot.marine.lat, longitude: spot.marine.lng, past_days: 1, forecast_days: days,
       hourly: 'sea_surface_temperature', minutely_15: 'sea_level_height_msl',
@@ -77,15 +113,15 @@ export async function fetchSources(spot) {
       models: WAVE_MODELS.map((m) => m.id).join(','),
       hourly: 'wave_height,wave_period,wave_direction',
     })),
-    ipmaCity: () => getJSON(`${IPMA}/forecast/meteorology/cities/daily/${IPMA_CITY}.json`),
-    ipmaWarn: () => getJSON(`${IPMA}/forecast/warnings/warnings_www.json`),
-    ipmaSea: () => Promise.all([0, 1, 2].map((d) => getJSON(`${IPMA}/forecast/oceanography/daily/hp-daily-sea-forecast-day${d}.json`))),
+    ipmaCity: () => getJSON(`${IPMA}/forecast/meteorology/cities/daily/${spot.ipma.city}.json`, { shared: true }),
+    ipmaWarn: () => getJSON(`${IPMA}/forecast/warnings/warnings_www.json`, { shared: true }),
+    ipmaSea: () => Promise.all([0, 1, 2].map((d) => getJSON(`${IPMA}/forecast/oceanography/daily/hp-daily-sea-forecast-day${d}.json`, { shared: true }))),
   };
   const ids = Object.keys(jobs);
   const res = await Promise.allSettled(ids.map((k) => jobs[k]()));
   const out = { fetchedAt: Date.now(), status: {} };
   ids.forEach((k, i) => {
-    if (res[i].status === 'fulfilled') { out[k] = slim(k, res[i].value); out.status[k] = { ok: true }; }
+    if (res[i].status === 'fulfilled') { out[k] = slim(k, res[i].value, spot); out.status[k] = { ok: true }; }
     else out.status[k] = { ok: false, error: String(res[i].reason?.message || res[i].reason) };
   });
   if (!out.base || !out.tide) throw new Error('fontes principais indisponíveis');
@@ -93,9 +129,9 @@ export async function fetchSources(spot) {
 }
 
 // reduz o que se guarda em cache (avisos e mar do IPMA trazem o país inteiro)
-function slim(k, v) {
-  if (k === 'ipmaWarn') return v.filter((w) => w.idAreaAviso === IPMA_AREA);
-  if (k === 'ipmaSea') return v.map((d) => ({ forecastDate: d.forecastDate, data: d.data.filter((x) => IPMA_SEA.includes(x.globalIdLocal)) }));
+function slim(k, v, spot) {
+  if (k === 'ipmaWarn') return v.filter((w) => w.idAreaAviso === spot.ipma.area);
+  if (k === 'ipmaSea') return v.map((d) => ({ forecastDate: d.forecastDate, data: d.data.filter((x) => spot.ipmaSea.includes(x.globalIdLocal)) }));
   if (k === 'ipmaCity') return v.data;
   if (k === 'ens') return ensStats(v.hourly);
   return v;

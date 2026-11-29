@@ -1,4 +1,4 @@
-import { SPOTS, MODES } from './config.js';
+import { SPOTS, MODES, ALIASES, DEFAULT_SPOT, MAX_DATA_AGE_H } from './config.js';
 import { fetchSources, SOURCE_LIST } from './sources.js';
 import { buildModel, bestIndex } from './model.js';
 import { nextPhases } from './astro.js';
@@ -18,13 +18,17 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* cheio */ } },
 };
 const params = new URLSearchParams(location.search);
+const want = window.__SPOT || ALIASES[params.get('spot')] || params.get('spot') || store.get('spot');
 const state = {
-  spot: SPOTS.find((s) => s.id === (params.get('spot') || store.get('spot')))?.id || 'setubal',
+  spot: SPOTS.find((s) => s.id === want)?.id || DEFAULT_SPOT,
   mode: null, sort: store.get('sort', 'date'), tab: store.get('tab', 'resumo'),
   day: null, hour: null, model: null, src: null,
 };
 const spotObj = () => SPOTS.find((s) => s.id === state.spot);
 state.mode = MODES[params.get('mode')] ? params.get('mode') : store.get('mode:' + state.spot, null) || spotObj().mode;
+store.set('spot', state.spot);
+// limpeza da cache antiga (versões anteriores guardavam a previsão inteira no localStorage)
+try { Object.keys(localStorage).filter((k) => k.startsWith('src:') || k.startsWith('raw:')).forEach((k) => localStorage.removeItem(k)); } catch { /* privado */ }
 
 const TABS = [
   { id: 'resumo', label: 'Resumo', ic: I.fish },
@@ -36,26 +40,33 @@ const TABS = [
 ];
 
 // ---------- carregamento ----------
+// 1.º os dados pré-calculados no servidor (data/<id>.json, renovados a cada 6 h);
+// só se faltarem ou estiverem velhos é que a app pede diretamente às APIs.
+async function getData(force) {
+  try {
+    const r = await fetch(`data/${state.spot}.json`, { cache: force ? 'reload' : 'no-cache' });
+    if (r.ok) {
+      const j = await r.json();
+      if (Date.now() - j.fetchedAt < MAX_DATA_AGE_H * H) return j;
+    }
+  } catch { /* sem rede ou sem ficheiro */ }
+  return fetchSources(spotObj());
+}
+
+let loadedAt = 0;
 async function load(force = false) {
-  const key = 'src:' + state.spot;
-  const cached = store.get(key, null);
-  $('#refresh').classList.add('spin');
+  $('#refresh')?.classList.add('spin');
   $('#error').hidden = true;
   try {
-    let src = cached;
-    if (force || !cached || Date.now() - cached.fetchedAt > 30 * MIN) {
-      src = await fetchSources(spotObj());
-      // só guarda o pesqueiro atual (poupa espaço)
-      Object.keys(localStorage).filter((k) => k.startsWith('src:') || k.startsWith('raw:')).forEach((k) => localStorage.removeItem(k));
-      store.set(key, src);
-    }
+    const src = await getData(force);
+    loadedAt = Date.now();
     render(src);
   } catch (err) {
     console.error(err);
-    if (cached) { render(cached); showError(`Sem ligação às fontes (${err.message}). A mostrar a previsão guardada de ${dt(cached.fetchedAt)}.`); }
+    if (state.src) showError(`Sem ligação às fontes (${err.message}). A mostrar a previsão de ${dt(state.src.fetchedAt)}.`);
     else showError(`Não foi possível obter a previsão: ${err.message}. Verifique a ligação e tente outra vez.`);
   } finally {
-    $('#refresh').classList.remove('spin');
+    $('#refresh')?.classList.remove('spin');
   }
 }
 function showError(msg) { const e = $('#error'); e.textContent = msg; e.hidden = false; }
@@ -67,7 +78,7 @@ function render(src) {
   if (!m.days.length) { showError('A previsão recebida não tem dias completos.'); return; }
   if (state.day == null || state.day >= m.days.length) state.day = bestIndex(m.days);
   const total = SOURCE_LIST.length;
-  $('#updated').textContent = `${m.okCount}/${total} fontes · ${dt(m.fetchedAt)}`;
+  $('#updated').textContent = `${m.okCount}/${total} fontes · atualizado ${dt(m.fetchedAt)}`;
   renderHero(); renderNow(); renderDays(); renderDetail();
 }
 
@@ -433,14 +444,10 @@ function initControls() {
   $('#pinIc').innerHTML = I.pin();
   $('#refresh').innerHTML = I.refresh();
   const sel = $('#spot');
-  sel.innerHTML = SPOTS.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
+  // as opções (agrupadas por região) vêm já na página; cada pesqueiro tem o seu endereço
+  if (!sel.options.length) sel.innerHTML = SPOTS.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
   sel.value = state.spot;
-  sel.onchange = () => {
-    state.spot = sel.value; store.set('spot', state.spot);
-    state.mode = store.get('mode:' + state.spot, null) || spotObj().mode;
-    state.day = null; state.hour = null;
-    renderModes(); skeleton(); load();
-  };
+  sel.onchange = () => { if (sel.value) location.href = `${sel.value}/`; };
   renderModes();
   $$('#sort button').forEach((b) => { b.onclick = () => { state.sort = b.dataset.v; store.set('sort', state.sort); renderDays(); }; });
   $('#refresh').onclick = () => load(true);
@@ -466,5 +473,6 @@ initControls();
 skeleton();
 load();
 setInterval(() => { if (state.model) renderNow(); }, 60e3);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+// ao voltar à app depois de um tempo, recarrega (os dados do servidor mudam a cada 6 h)
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - loadedAt > 20 * MIN) load(); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

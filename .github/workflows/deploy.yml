@@ -1,0 +1,44 @@
+# Constrói o site com dados frescos e publica no GitHub Pages.
+# Corre em cada push e 4 vezes por dia (depois de saírem as corridas dos modelos 00/06/12/18 UTC).
+name: Construir e publicar
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '20 5,11,17,23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Buscar dados e gerar páginas
+        run: node scripts/build.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

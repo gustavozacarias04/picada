@@ -1,7 +1,7 @@
 {
-  "name": "Pesca Setúbal",
-  "short_name": "Pesca",
-  "description": "Melhores dias e horas para pescar em Setúbal, Sesimbra e arredores.",
+  "name": "Dia de Pesca",
+  "short_name": "Dia de Pesca",
+  "description": "Melhores dias e horas para pescar na costa portuguesa: marés, solunar, vento e ondulação.",
   "lang": "pt-PT",
   "start_url": "./",
   "scope": "./",

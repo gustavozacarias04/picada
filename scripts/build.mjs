@@ -1,0 +1,307 @@
+// Constrói o site estático em _site/:
+//  - vai buscar todas as fontes para cada pesqueiro (uma vez por execução, não por visita)
+//  - grava data/<id>.json (lido pela app) e data/index.json (resumo nacional)
+//  - gera uma página por pesqueiro com conteúdo legível pelo Google, a página inicial,
+//    sitemap.xml, robots.txt e 404.html
+// Uso: node scripts/build.mjs [--only=setubal,sesimbra]
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { SPOTS, REGIONS, SITE, MODES, DAYS } from '../js/config.js';
+import { fetchSources, clearMemo, configureFetch } from '../js/sources.js';
+import { buildModel, bestIndex } from '../js/model.js';
+import { tm, wdShort, wdLong, dm, dml, dt, n0, n1, label, scoreColor, cap, confLabel } from '../js/ui/format.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = path.join(ROOT, '_site');
+const H = 3600e3;
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+const spots = only ? SPOTS.filter((s) => only.includes(s.id)) : SPOTS;
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const slug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+// ---------- 1. ficheiros estáticos ----------
+await fs.rm(OUT, { recursive: true, force: true });
+await fs.mkdir(path.join(OUT, 'data'), { recursive: true });
+for (const f of ['css', 'js', 'icons', 'manifest.webmanifest', 'sw.js', '.nojekyll']) {
+  await fs.cp(path.join(ROOT, f), path.join(OUT, f), { recursive: true });
+}
+
+// ---------- 2. dados ----------
+configureFetch({ ensGapMs: 2500, retries: 3 });
+const round = (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v);
+
+async function previous(id) {
+  // se as APIs falharem, reaproveita os dados publicados na execução anterior (até 24 h)
+  try {
+    const r = await fetch(`${SITE.url}data/${id}.json`);
+    if (!r.ok) return null;
+    const j = await r.json();
+    return Date.now() - j.fetchedAt < 24 * H ? j : null;
+  } catch { return null; }
+}
+
+const results = new Map();
+let failed = 0;
+async function worker(queue) {
+  for (let s = queue.shift(); s; s = queue.shift()) {
+    let src = null;
+    try { src = await fetchSources(s); } catch (e) { console.warn(`! ${s.id}: ${e.message}`); }
+    if (!src) { src = await previous(s.id); failed++; if (src) console.warn(`  ${s.id}: a usar dados anteriores`); }
+    if (src) {
+      await fs.writeFile(path.join(OUT, 'data', s.id + '.json'), JSON.stringify(src, round));
+      try { results.set(s.id, { src, model: buildModel(src, s, s.mode) }); } catch (e) { console.warn(`! modelo ${s.id}: ${e.message}`); }
+    }
+    const bad = src ? Object.entries(src.status).filter(([, v]) => !v.ok).map(([k]) => k) : ['tudo'];
+    console.log(`${s.id.padEnd(28)} ${bad.length ? 'falhou: ' + bad.join(',') : 'ok'}`);
+  }
+}
+const t0 = Date.now();
+const queue = [...spots];
+await Promise.all([1, 2, 3].map(() => worker(queue)));
+clearMemo();
+console.log(`${results.size}/${spots.length} pesqueiros em ${Math.round((Date.now() - t0) / 1000)} s`);
+if (results.size < spots.length * 0.5) { console.error('Demasiadas falhas — não publico.'); process.exit(1); }
+const builtAt = Date.now();
+
+// ---------- 3. resumo nacional ----------
+const summary = spots.filter((s) => results.has(s.id)).map((s) => {
+  const m = results.get(s.id).model;
+  return {
+    id: s.id, name: s.name, region: s.region, lat: s.lat, lng: s.lng, mode: s.mode,
+    days: m.days.map((d) => ({ ds: d.ds, score: d.score, past: d.past, win: d.best[0]?.t ?? null, conf: Math.round(d.conf.c * 100) / 100, danger: d.danger, warn: d.warnLevel })),
+  };
+});
+await fs.writeFile(path.join(OUT, 'data', 'index.json'), JSON.stringify({ builtAt, spots: summary }));
+
+// ---------- 4. moldura comum ----------
+const optionsHtml = (sel) => REGIONS.map((r) => `<optgroup label="${esc(r)}">${SPOTS.filter((s) => s.region === r).map((s) => `<option value="${s.id}"${s.id === sel ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
+
+function layout({ base, title, desc, canonical, body, jsonld, spotId = '', home = false }) {
+  return `<!doctype html>
+<html lang="pt-PT">
+<head>
+  <base href="${base}">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>${esc(title)}</title>
+  <meta name="description" content="${esc(desc)}">
+  <link rel="canonical" href="${canonical}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="${SITE.name}">
+  <meta property="og:title" content="${esc(title)}">
+  <meta property="og:description" content="${esc(desc)}">
+  <meta property="og:url" content="${canonical}">
+  <meta property="og:image" content="${SITE.url}icons/icon-512.png">
+  <meta property="og:locale" content="pt_PT">
+  <meta name="twitter:card" content="summary">
+  <meta name="theme-color" content="#06111d">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  ${spotId ? `<link rel="preload" href="data/${spotId}.json" as="fetch" crossorigin>` : ''}
+  <script type="application/ld+json">${JSON.stringify(jsonld)}</script>
+</head>
+<body class="${home ? 'is-home' : 'is-spot'}">
+  <header class="top">
+    <div class="top-in">
+      <a class="brand" href="./" aria-label="${SITE.name} — início">
+        <img class="logo" src="icons/icon.svg" alt="" width="40" height="40">
+        <span><span class="b-title">${SITE.name}</span><span class="b-sub" id="updated">Atualizado ${dt(builtAt)}</span></span>
+      </a>
+      <div class="controls">
+        <label class="sel"><span class="sr">Pesqueiro</span><span class="sel-ic" id="pinIc"></span>
+          <select id="spot">${home ? '<option value="" selected>Escolher pesqueiro…</option>' : ''}${optionsHtml(spotId)}</select></label>
+        ${home ? '' : '<div class="seg" id="mode" role="radiogroup" aria-label="Tipo de pesca"></div><button class="icon-btn" id="refresh" title="Atualizar dados" aria-label="Atualizar dados"></button>'}
+      </div>
+    </div>
+  </header>
+  ${body}
+  <footer>
+    Dados: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) com modelos ECMWF, Météo-France, DWD, Met Office, NOAA, ECCC e JMA ·
+    <a href="https://www.ipma.pt/" target="_blank" rel="noopener">IPMA</a> (dados abertos) · Sol e lua calculados no dispositivo.<br>
+    Previsões indicativas para pesca desportiva — não servem para navegação.
+  </footer>
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+  ${spotId ? `<script>window.__SPOT=${JSON.stringify(spotId)}</script>` : ''}
+  <script type="module" src="js/${home ? 'home' : 'app'}.js"></script>
+</body>
+</html>`;
+}
+
+const ABOUT = await fs.readFile(path.join(ROOT, 'templates', 'about.html'), 'utf8');
+const dist = (a, b) => Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos(a.lat * Math.PI / 180));
+
+// ---------- 5. páginas dos pesqueiros ----------
+for (const s of spots) {
+  const r = results.get(s.id);
+  const m = r?.model;
+  const days = m?.days || [];
+  const bi = days.length ? bestIndex(days) : -1;
+  const best = days[bi];
+  const first = days[0];
+  const tideTxt = (first?.ext || []).slice(0, 4).map((e) => `${e.type === 'HW' ? 'preia-mar' : 'baixa-mar'} ${tm(e.time)} (${n1(e.h)} m)`).join(', ');
+  const title = `Marés e previsão de pesca — ${s.name} | ${SITE.name}`;
+  const desc = best
+    ? `${s.name}, marés a ${dm(first.ds)}: ${tideTxt}. Melhor dia para pescar: ${wdShort(best.ds).toLowerCase()} ${dm(best.ds)} (${best.score}/100). Previsão de ${days.length} dias.`
+    : `${s.name}: marés, períodos solunares, vento e ondulação, com nota diária para a pesca.`;
+  const canonical = `${SITE.url}${s.id}/`;
+  const near = SPOTS.filter((x) => x.id !== s.id).sort((a, b) => dist(a, s) - dist(b, s)).slice(0, 6);
+
+  const tideRows = days.slice(0, 4).map((d) => `<tr><th scope="row">${cap(wdShort(d.ds))} ${dm(d.ds)}</th>${d.ext.map((e) => `<td><span class="tag ${e.type}">${e.type === 'HW' ? 'Preia' : 'Baixa'}</span> ${tm(e.time)} · ${n1(e.h)} m</td>`).join('')}${'<td></td>'.repeat(Math.max(0, 4 - d.ext.length))}<td>${d.co?.coef ?? '—'}</td></tr>`).join('');
+  const dayRows = days.map((d) => `<tr><th scope="row">${cap(wdShort(d.ds))} ${dm(d.ds)}</th><td><span class="sc-badge" style="background:${scoreColor(d.score)}">${d.score}</span> ${d.lab.txt}</td><td>${d.past ? '—' : `${tm(d.best[0]?.t)}–${tm(d.best[0] ? d.best[0].t + 2 * H : null)}`}</td><td>${n0(d.maxWind)} km/h</td><td>${n1(d.maxHs)} m</td><td>${d.a.name}</td><td>${confLabel(d.conf.c).txt}</td></tr>`).join('');
+
+  const body = `<main>
+    <div class="page-head">
+      <nav class="crumbs" aria-label="Navegação"><a href="./">Início</a> <span>›</span> <a href="./#${slug(s.region)}">${esc(s.region)}</a> <span>›</span> <span>${esc(s.name)}</span></nav>
+      <h1>Marés e previsão de pesca — ${esc(s.name)}</h1>
+    </div>
+    <div id="error" class="error" hidden></div>
+    <section class="hero" id="hero" aria-label="Melhor dia para pescar">
+      <div class="hero-main" id="heroMain"><div class="skeleton" style="height:150px;grid-column:1/-1"></div></div>
+      <div class="hero-side"><div class="eyebrow"><span id="barsTitle">Próximos dias</span> <span class="muted">· toque num dia</span></div><div id="heroBars"><div class="skeleton" style="height:130px"></div></div></div>
+      <svg class="hero-waves" viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden="true"><path class="w1" d="M0 40 Q 75 20 150 40 T 300 40 T 450 40 T 600 40 T 750 40 T 900 40 T 1050 40 T 1200 40 T 1350 40 T 1500 40 V80 H0Z"/><path class="w2" d="M0 52 Q 100 34 200 52 T 400 52 T 600 52 T 800 52 T 1000 52 T 1200 52 T 1400 52 T 1600 52 V80 H0Z"/></svg>
+    </section>
+    <section class="now" id="now" aria-label="Condições agora"></section>
+    <section aria-label="Previsão diária">
+      <div class="sec-head"><h2>Previsão diária</h2>
+        <div class="seg small" id="sort" role="radiogroup" aria-label="Ordenar"><button data-v="date" role="radio">Por data</button><button data-v="score" role="radio">Por nota</button></div></div>
+      <div class="strip" id="days"></div>
+    </section>
+    <section class="detail" id="detail" aria-label="Detalhe do dia"></section>
+    <section class="card seo" aria-label="Resumo — ${esc(s.name)}">
+      <h2>Tábua de marés — ${esc(s.name)}</h2>
+      <p class="muted">Horas locais de Portugal continental, alturas acima do zero hidrográfico. Referência: ${esc(s.tide.ref)}. Atualizado ${dt(builtAt)}.</p>
+      ${tideRows ? `<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Dia</th><th>1.ª maré</th><th>2.ª maré</th><th>3.ª maré</th><th>4.ª maré</th><th>Coef.</th></tr></thead><tbody>${tideRows}</tbody></table></div>` : '<p>Previsão temporariamente indisponível.</p>'}
+      <h2>Melhores dias para pescar — ${esc(s.name)}</h2>
+      ${best ? `<p>Nos próximos ${days.length} dias, o melhor dia para pescar neste pesqueiro é <b>${wdLong(best.ds).toLowerCase()}, ${dml(best.ds)}</b>, com nota <b>${best.score}/100</b> (${best.lab.txt.toLowerCase()}) e melhor janela entre as ${tm(best.best[0]?.t)} e as ${tm(best.best[0] ? best.best[0].t + 2 * H : null)}. A nota junta marés, períodos solunares, fase da lua, vento, ondulação e chuva de 7 modelos meteorológicos, 5 modelos de ondulação e do IPMA.</p>
+      <div class="tbl-scroll"><table class="tbl"><thead><tr><th>Dia</th><th>Nota</th><th>Melhor janela</th><th>Vento máx.</th><th>Ondas máx.</th><th>Lua</th><th>Confiança</th></tr></thead><tbody>${dayRows}</tbody></table></div>` : ''}
+      <h2>Outros pesqueiros perto</h2>
+      <p class="near">${near.map((x) => `<a href="${x.id}/">${esc(x.name)}</a>`).join(' · ')}</p>
+    </section>
+    ${ABOUT}
+  </main>`;
+
+  const jsonld = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'WebPage', name: title, description: desc, url: canonical, inLanguage: 'pt-PT', dateModified: new Date(builtAt).toISOString(),
+        about: { '@type': 'Place', name: s.name, geo: { '@type': 'GeoCoordinates', latitude: s.lat, longitude: s.lng }, containedInPlace: { '@type': 'Country', name: 'Portugal' } },
+        isPartOf: { '@type': 'WebSite', name: SITE.name, url: SITE.url } },
+      { '@type': 'BreadcrumbList', itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Início', item: SITE.url },
+        { '@type': 'ListItem', position: 2, name: s.region, item: `${SITE.url}#${slug(s.region)}` },
+        { '@type': 'ListItem', position: 3, name: s.name, item: canonical }] },
+    ],
+  };
+  await fs.mkdir(path.join(OUT, s.id), { recursive: true });
+  await fs.writeFile(path.join(OUT, s.id, 'index.html'), layout({ base: '../', title, desc, canonical, body, jsonld, spotId: s.id }));
+}
+
+// ---------- 6. página inicial ----------
+const now = Date.now();
+const opps = [];
+for (const s of summary) for (const d of s.days) if (!d.past && d.win && d.win + 2 * H > now) opps.push({ s, d });
+opps.sort((a, b) => b.d.score - a.d.score || a.d.ds - b.d.ds);
+const top = [];
+// um dia por pesqueiro e no máximo 3 pesqueiros no mesmo dia, para mostrar alternativas
+for (const o of opps) {
+  if (top.length >= 8) break;
+  if (top.some((x) => x.s.id === o.s.id) || top.filter((x) => x.d.ds === o.d.ds).length >= 3) continue;
+  top.push(o);
+}
+
+// mapa: longitude/latitude -> SVG (a costa desenha-se com os próprios pontos)
+const MX = (lng) => 14 + (lng + 9.6) * Math.cos(39.4 * Math.PI / 180) * 150;
+const MY = (lat) => 14 + (42.0 - lat) * 150;
+const coast = summary.filter((s) => s.mode !== 'estuario' && !['paco-de-arcos', 'trafaria', 'outao'].includes(s.id));
+const mapW = Math.ceil(MX(-7.3)), mapH = Math.ceil(MY(36.85));
+const dayKeys = (summary[0]?.days || []).map((d) => d.ds);
+const mapSvg = `<svg class="pt-map" viewBox="0 0 ${mapW} ${mapH}" role="img" aria-label="Mapa dos pesqueiros com a nota">
+  <path d="${coast.map((s, i) => `${i ? 'L' : 'M'}${MX(s.lng).toFixed(1)},${MY(s.lat).toFixed(1)}`).join('')}" class="coast"/>
+  ${summary.map((s) => {
+    const scores = s.days.map((d) => d.score);
+    return `<a href="${s.id}/" class="dot" data-scores="${scores.join(',')}" data-name="${esc(s.name)}"><circle cx="${MX(s.lng).toFixed(1)}" cy="${MY(s.lat).toFixed(1)}" r="7" fill="${scoreColor(Math.max(...scores))}"><title>${esc(s.name)}</title></circle></a>`;
+  }).join('')}
+  ${[['viana-do-castelo', 'Viana do Castelo'], ['foz-do-douro', 'Porto'], ['figueira-da-foz', 'Figueira da Foz'], ['nazare', 'Nazaré'], ['lisboa', 'Lisboa'], ['sines', 'Sines'], ['sagres', 'Sagres'], ['faro', 'Faro']].map(([id, n]) => { const s = summary.find((x) => x.id === id); return s ? `<text x="${(MX(s.lng) + 13).toFixed(1)}" y="${(MY(s.lat) + 4).toFixed(1)}" class="lbl">${n}</text>` : ''; }).join('')}
+</svg>`;
+
+const regionHtml = REGIONS.map((r) => {
+  const list = summary.filter((s) => s.region === r);
+  if (!list.length) return '';
+  return `<section class="region card" id="${slug(r)}" data-region="${esc(r)}">
+    <h2>${esc(r)}</h2>
+    <div class="rlist">${list.map((s) => {
+      const bi = s.days.reduce((b, d, i) => (!d.past && (s.days[b].past || d.score > s.days[b].score) ? i : b), 0);
+      const b = s.days[bi];
+      return `<a class="rrow" href="${s.id}/" data-name="${esc(s.name.toLowerCase())}">
+        <span class="rname">${esc(s.name)}${s.mode === 'estuario' ? ' <small>estuário</small>' : ''}</span>
+        <span class="rcells">${s.days.map((d) => `<i style="background:${scoreColor(d.score)};opacity:${0.35 + 0.65 * d.score / 100}" title="${cap(wdShort(d.ds))} ${dm(d.ds)}: ${d.score}"></i>`).join('')}</span>
+        <span class="rbest"><b style="color:${scoreColor(b.score)}">${b.score}</b> ${cap(wdShort(b.ds))} ${dm(b.ds)}</span>
+      </a>`;
+    }).join('')}</div>
+  </section>`;
+}).join('');
+
+const homeBody = `<main class="home">
+  <section class="home-hero">
+    <div>
+      <div class="eyebrow">${spots.length} pesqueiros · 13 fontes cruzadas · atualizado ${dt(builtAt)}</div>
+      <h1>Onde e quando pescar em Portugal</h1>
+      <p class="lead">Marés calibradas, períodos solunares, 7 modelos meteorológicos, 5 modelos de ondulação e os avisos do IPMA, resumidos numa nota de 0 a 100 para cada pesqueiro e cada dia.</p>
+      <div class="hero-cta"><a class="btn" id="continue" href="setubal/" hidden></a><a class="btn ghost" href="#regioes">Ver todos os pesqueiros</a></div>
+    </div>
+    <svg class="hero-waves" viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden="true"><path class="w1" d="M0 40 Q 75 20 150 40 T 300 40 T 450 40 T 600 40 T 750 40 T 900 40 T 1050 40 T 1200 40 T 1350 40 T 1500 40 V80 H0Z"/><path class="w2" d="M0 52 Q 100 34 200 52 T 400 52 T 600 52 T 800 52 T 1000 52 T 1200 52 T 1400 52 T 1600 52 V80 H0Z"/></svg>
+  </section>
+  <div class="home-grid">
+    <section class="card">
+      <h2>Melhores oportunidades dos próximos dias</h2>
+      <div class="opps">${top.map(({ s, d }) => `<a class="opp" href="${s.id}/" style="--c:${scoreColor(d.score)}">
+        <span class="o-score">${d.score}</span>
+        <span class="o-main"><b>${esc(s.name)}</b><small>${esc(s.region)}</small></span>
+        <span class="o-when"><b>${cap(wdShort(d.ds))} ${dm(d.ds)}</b><small>${tm(d.win)}–${tm(d.win + 2 * H)} · confiança ${confLabel(d.conf).txt}</small></span>
+      </a>`).join('')}</div>
+      <p class="muted small">Nota calculada para o tipo de pesca habitual de cada sítio (costa ou estuário). Dentro de cada pesqueiro pode mudar para barco.</p>
+    </section>
+    <section class="card map-card">
+      <div class="map-head"><h2>Mapa</h2>
+        <div class="seg small" id="mapDay" role="radiogroup" aria-label="Dia do mapa">
+          <button data-v="best" role="radio" aria-checked="true">Melhor</button>
+          ${dayKeys.slice(0, 3).map((ds, i) => `<button data-v="${i}" role="radio" aria-checked="false">${i === 0 ? dm(ds) : cap(wdShort(ds))}</button>`).join('')}
+        </div></div>
+      ${mapSvg}
+    </section>
+  </div>
+  <div class="sec-head" id="regioes"><h2>Todos os pesqueiros</h2>
+    <input class="search" id="search" type="search" placeholder="Procurar pesqueiro…" aria-label="Procurar pesqueiro"></div>
+  <div class="regions">${regionHtml}</div>
+  <p class="muted small" style="text-align:center">Cada quadrado é um dia (${dayKeys.length ? `${dm(dayKeys[0])} a ${dm(dayKeys[dayKeys.length - 1])}` : ''}); à direita o melhor dia.</p>
+  ${ABOUT}
+</main>`;
+
+await fs.writeFile(path.join(OUT, 'index.html'), layout({
+  base: './', home: true,
+  title: `${SITE.name} — marés e previsão de pesca em Portugal`,
+  desc: `Melhores dias e horas para pescar em ${spots.length} pesqueiros da costa portuguesa: marés, solunar, vento, ondulação e avisos do IPMA numa nota diária.`,
+  canonical: SITE.url, body: homeBody,
+  jsonld: { '@context': 'https://schema.org', '@type': 'WebSite', name: SITE.name, url: SITE.url, inLanguage: 'pt-PT', description: SITE.tagline },
+}));
+
+// ---------- 7. sitemap, robots, 404 ----------
+const iso = new Date(builtAt).toISOString();
+await fs.writeFile(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>${SITE.url}</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>
+${spots.map((s) => `<url><loc>${SITE.url}${s.id}/</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>0.8</priority></url>`).join('\n')}
+</urlset>
+`);
+await fs.writeFile(path.join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${SITE.url}sitemap.xml\n`);
+await fs.writeFile(path.join(OUT, '404.html'), `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Página não encontrada | ${SITE.name}</title>
+<script>/* endereços antigos ?spot=x */ var m=location.search.match(/spot=([a-z-]+)/); var a={caparica:'costa-da-caparica',espichel:'cabo-espichel'}; if(m){location.replace('${new URL(SITE.url).pathname}'+(a[m[1]]||m[1])+'/');}</script>
+<link rel="stylesheet" href="${new URL(SITE.url).pathname}css/style.css"></head><body><main style="max-width:600px;margin:80px auto;text-align:center"><h1>Página não encontrada</h1><p><a href="${new URL(SITE.url).pathname}">Voltar ao início</a></p></main></body></html>`);
+
+console.log(`Site em ${OUT} (${spots.length} páginas)${failed ? ` · ${failed} pesqueiros com falhas` : ''}`);
