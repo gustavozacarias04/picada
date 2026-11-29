@@ -66,7 +66,7 @@ export function buildModel(src, spot, mode) {
     const moonF = moonFactor(a.phase);
     const ampF = co ? clamp((co.coef - 30) / 70) : 0.5;
     const bestN = clamp((best[0]?.s ?? 0) / 90);
-    const ip = ipmaForDay(src, ds, de);
+    const ip = ipmaForDay(src, ds, de, spot.ipmaSea);
     const warnRel = ip.warnings.filter((w) => RELEVANT_WARN.includes(w.awarenessTypeName));
     const warnLevel = Math.max(0, ...warnRel.map((w) => LEVELS[w.awarenessLevelID] ?? 0));
 

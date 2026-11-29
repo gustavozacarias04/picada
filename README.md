@@ -1,6 +1,6 @@
 # 🎣 Pesca Setúbal
 
-Dashboard (webapp) que mostra logo **os melhores dias e horas para pescar** em Setúbal, Outão, Sesimbra e Cabo Espichel, nos próximos ~10 dias — **cruzando várias fontes de previsão** numa nota única com índice de confiança.
+Dashboard (webapp) que mostra logo **os melhores dias e horas para pescar** na Costa da Caparica, Setúbal, Outão, Sesimbra, Cabo Espichel e Comporta, nos próximos ~10 dias — **cruzando várias fontes de previsão** numa nota única com índice de confiança.
 
 **Live:** https://gustavozacarias04.github.io/pesca-setubal/
 
@@ -69,10 +69,12 @@ Os pesos e os limites estão em [`js/score.js`](js/score.js) e no fim de `buildM
 
 A curva vem do nível do mar do modelo Open-Meteo Marine, corrigida para o porto em [`js/config.js`](js/config.js):
 
-| Pesqueiro | Atraso | Zero hidrográfico | Referência |
-|---|---|---|---|
-| Setúbal, Outão | +65 min | +2,43 m | Porto de Setúbal |
-| Sesimbra, Cabo Espichel | +32 min | +2,33 m | Sesimbra |
+| Pesqueiro | Atraso (preia / baixa-mar) | Altura | Referência | Erro medido |
+|---|---|---|---|---|
+| Costa da Caparica | +60 / +47 min | 2,46 + 1,12 × modelo | Costa da Caparica | ±4 min, ±8 cm |
+| Setúbal, Outão | +65 min | 2,43 + modelo | Porto de Setúbal | ±10 min, ±0,1 m |
+| Sesimbra, Cabo Espichel | +32 min | 2,33 + modelo | Sesimbra | ±10 min, ±0,1 m |
+| Comporta | +70 / +64 min | 2,47 + 1,02 × modelo | Comporta | ±6 min, ±14 cm |
 
 Calibrado em novembro de 2026 contra as tabelas publicadas: erro típico **±10 min e ±0,1 m**. O coeficiente é estimado pela amplitude do dia e pode diferir uns pontos do oficial. A previsão do mar só chega a ~10 dias, por isso a lista acaba aí.
 

@@ -7,7 +7,7 @@ export function buildTide(marine, cal) {
   const pts = [];
   for (let i = 0; i < t.length; i++) {
     if (v[i] == null) continue;
-    pts.push([t[i] * 1000 + cal.shiftMin * 60e3, v[i] + cal.offset]);
+    pts.push([t[i] * 1000 + cal.shiftMin * 60e3, (cal.scale ?? 1) * v[i] + cal.offset]);
   }
   // a última hora e meia do modelo "achata" (artefacto do fim da previsão): descartar
   pts.splice(Math.max(2, pts.length - 6));
@@ -23,7 +23,8 @@ export function buildTide(marine, cal) {
     const h = b - ((a - c) * off) / 4;
     const last = ext[ext.length - 1];
     if (last && last.type === (hi ? 'HW' : 'LW')) continue;
-    ext.push({ time: pts[i][0] + off * step, h, type: hi ? 'HW' : 'LW' });
+    const extra = ((hi ? cal.hwExtra : cal.lwExtra) ?? 0) * 60e3;
+    ext.push({ time: pts[i][0] + off * step + extra, h, type: hi ? 'HW' : 'LW' });
   }
   const start = pts[0]?.[0] ?? 0, end = pts[pts.length - 1]?.[0] ?? 0;
   const at = (ms) => {

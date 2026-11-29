@@ -130,11 +130,11 @@ export const IPMA_WIND = { 1: 'fraco', 2: 'moderado', 3: 'forte', 4: 'muito fort
 export const LEVELS = { green: 0, yellow: 1, orange: 2, red: 3 };
 export const LEVEL_PT = { yellow: 'amarelo', orange: 'laranja', red: 'vermelho' };
 
-export function ipmaForDay(src, ds, de) {
+export function ipmaForDay(src, ds, de, seaIds = IPMA_SEA) {
   const key = dateKey(ds + 12 * 3600e3);
   const city = src.ipmaCity?.find((d) => d.forecastDate === key) || null;
   const seaDay = src.ipmaSea?.find((d) => d.forecastDate === key);
-  const sea = seaDay ? seaDay.data.filter((x) => IPMA_SEA.includes(x.globalIdLocal)) : [];
+  const sea = seaDay ? seaDay.data.filter((x) => seaIds.includes(x.globalIdLocal)) : [];
   const avgf = (f) => (sea.length ? sea.reduce((s, x) => s + +x[f], 0) / sea.length : null);
   const warnings = (src.ipmaWarn || []).filter((w) => w.awarenessLevelID !== 'green')
     .map((w) => ({ ...w, start: lisbonWall(w.startTime), end: lisbonWall(w.endTime) }))

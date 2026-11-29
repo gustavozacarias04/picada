@@ -19,7 +19,7 @@ const store = {
 };
 const params = new URLSearchParams(location.search);
 const state = {
-  spot: SPOTS.find((s) => s.id === (params.get('spot') || store.get('spot')))?.id || SPOTS[0].id,
+  spot: SPOTS.find((s) => s.id === (params.get('spot') || store.get('spot')))?.id || 'setubal',
   mode: null, sort: store.get('sort', 'date'), tab: store.get('tab', 'resumo'),
   day: null, hour: null, model: null, src: null,
 };
