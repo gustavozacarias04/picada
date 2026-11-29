@@ -795,3 +795,127 @@ footer { font-size: var(--fs-xs); line-height: 1.6; }
 .day .star { top: 4px; right: 4px; }
 .day .star .ic { width: 13px; height: 13px; }
 .day { padding-top: 13px; }
+
+/* ===== cores e espaços =====
+   Papéis: azul-céu = tocar/escolher; verde→vermelho = só notas e veredictos; amarelo-sol = só "melhor dia".
+   Dentro dos cartões não há contornos, só fundos. Espaços: 4 · 8 · 12 · 16 · 24 · 32. */
+:root {
+  --bg: #07121f;
+  --surface: #0c1a2a;
+  --surface-2: #11233a;
+  --surface-3: #183150;
+  --line: rgba(150, 190, 230, .10);
+  --line-2: rgba(150, 190, 230, .18);
+  --fill: rgba(255, 255, 255, .045);
+  --fill-2: rgba(255, 255, 255, .075);
+  --accent: #56c8f5;
+  --accent-2: #2b8fd6;
+  --accent-bg: rgba(86, 200, 245, .10);
+  --s-exc: #3fd68a; --s-good: #a9d651; --s-ok: #f2c94c; --s-low: #f59a4a; --s-bad: #ef5f5f;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  --radius: 20px;
+}
+body {
+  background:
+    radial-gradient(1000px 520px at 85% -10%, rgba(43, 143, 214, .16), transparent 60%),
+    var(--bg);
+}
+
+/* ritmo da página */
+main { gap: var(--sp-5); padding: var(--sp-5) 20px var(--sp-6); }
+.card { padding: var(--sp-5); border-color: var(--line); background: var(--surface); }
+.sec-head { margin: 0 2px var(--sp-3); }
+.page-head { gap: var(--sp-2) var(--sp-4); margin: 0 2px; }
+.page-head h1 { gap: var(--sp-1); }
+.crumbs { margin-bottom: var(--sp-1); }
+.modebar { gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-2); }
+@media (max-width: 640px) {
+  main { gap: var(--sp-4); padding: var(--sp-4) 14px var(--sp-6); }
+  .card { padding: var(--sp-4); }
+}
+
+/* interação = azul-céu */
+a { color: var(--accent); }
+.seg { background: var(--surface); border-color: var(--line-2); }
+.seg button[aria-checked="true"] { background: var(--accent); color: #04121d; box-shadow: none; }
+.btn { background: var(--accent); color: #04121d; box-shadow: 0 8px 20px -10px rgba(86, 200, 245, .7); }
+.btn:hover { filter: brightness(1.08); }
+.act { background: var(--surface); border-color: var(--line-2); }
+.act:hover, .icon-btn:hover:not(:disabled) { background: var(--surface-2); }
+.icon-btn { background: var(--fill); border-color: transparent; }
+.link-btn, .act .ic { color: var(--accent); }
+.tab[aria-selected="true"] { border-bottom-color: var(--accent); }
+.bigsearch:hover { border-color: var(--accent); }
+
+/* faixa dos dias: a seleção é azul (é um botão); a nota tem a cor da nota */
+.strip { gap: var(--sp-2); padding: 2px 2px var(--sp-3); }
+.day { background: var(--surface); border-color: var(--line); border-radius: 16px; box-shadow: none; }
+.day:hover { transform: none; background: var(--surface-2); border-color: var(--line-2); }
+.day.sel { background: var(--surface-3); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.day .dt { color: var(--muted); }
+
+/* cartão do essencial */
+.answer {
+  padding: var(--sp-5); gap: var(--sp-4); border-color: var(--line-2);
+  background:
+    radial-gradient(520px 240px at 0% 0%, color-mix(in srgb, var(--c) 13%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--surface-2), var(--surface));
+}
+@media (min-width: 900px) { .answer { column-gap: var(--sp-6); } }
+@media (max-width: 640px) { .answer { padding: var(--sp-4); gap: var(--sp-4); } }
+.ans-hours { background: var(--accent-bg); border: 0; padding: var(--sp-3) var(--sp-4); }
+.ah-k, .af-k { color: var(--muted); }
+.ah-k .ic, .af-k .ic, .t-k .ic { color: var(--accent); }
+.tiles { gap: var(--sp-2); }
+.tile { background: var(--fill); border: 0; padding: var(--sp-3) var(--sp-4); gap: var(--sp-1); border-radius: 14px; }
+.fchip { background: var(--fill); border: 1px solid transparent; }
+.fchip:hover { border-color: var(--line-2); background: var(--fill-2); }
+.answer .reasons { gap: var(--sp-2) var(--sp-4); }
+.conf { background: var(--fill); border-color: transparent; }
+.nowline { gap: var(--sp-2) var(--sp-4); padding-top: var(--sp-3); }
+.tag.HW { background: rgba(86, 200, 245, .16); color: #c4ebff; }
+.tag.LW { background: rgba(255, 255, 255, .09); color: #cfdbe7; }
+.ring { box-shadow: 0 0 32px -10px color-mix(in srgb, var(--c) 60%, transparent); }
+.ring > div { background: var(--surface); }
+
+/* veredictos e chips antigos com as novas cores */
+.chip.pos { border-color: color-mix(in srgb, var(--s-exc) 35%, transparent); background: color-mix(in srgb, var(--s-exc) 10%, transparent); color: #c4f3d9; }
+.chip.neg { border-color: color-mix(in srgb, var(--s-bad) 35%, transparent); background: color-mix(in srgb, var(--s-bad) 10%, transparent); }
+.reasons li.pos .ic { color: var(--s-exc); }
+
+/* zona técnica: painéis sem contorno */
+.detail.tech { background: var(--surface); border-color: var(--line); }
+.th-ic { background: var(--fill); border-color: transparent; color: var(--accent); }
+.tech-body { padding: 0 var(--sp-5) var(--sp-5); }
+.detail.tech .tabs { margin: var(--sp-3) calc(-1 * var(--sp-5)) var(--sp-4); padding: 0 var(--sp-4); }
+.panel { background: var(--fill); border-color: transparent; padding: var(--sp-4); }
+.kv { gap: var(--sp-2); }
+.kv > div { background: var(--fill); border-color: transparent; }
+.grid2, .stack { gap: var(--sp-4); }
+@media (max-width: 640px) {
+  .tech-body { padding: 0 var(--sp-3) var(--sp-4); }
+  .detail.tech .tabs { margin: var(--sp-3) calc(-1 * var(--sp-3)) var(--sp-3); padding: 0 var(--sp-2); }
+  .panel { padding: var(--sp-3); }
+}
+
+/* página inicial */
+.home-hero { padding: var(--sp-6) var(--sp-6) 72px; border-color: var(--line-2); }
+.home-hero .lead { margin-bottom: var(--sp-4); }
+.opps { gap: var(--sp-2); }
+.opp { background: var(--fill); border-color: transparent; padding: var(--sp-3) var(--sp-4); gap: var(--sp-3); }
+.opp:hover { transform: none; background: var(--fill-2); border-color: transparent; }
+.tech-home-body { padding: var(--sp-5); gap: var(--sp-5); }
+.tech-home .region.card { background: var(--fill); border-color: transparent; padding: var(--sp-4); }
+@media (max-width: 640px) {
+  .home-hero { padding: var(--sp-5) var(--sp-4) 64px; }
+  .opp { padding: var(--sp-3); }
+  .tech-home-body { padding: var(--sp-4); }
+}
+@media (max-width: 640px) {
+  .tile { padding: var(--sp-3); }
+  .t-v { font-size: 1rem; flex-wrap: nowrap; white-space: nowrap; }
+}
+@media (max-width: 640px) {
+  .t-v { flex-wrap: wrap; white-space: normal; }
+  .tile:nth-child(2) .t-v { flex-wrap: nowrap; white-space: nowrap; }
+}

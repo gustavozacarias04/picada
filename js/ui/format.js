@@ -33,7 +33,7 @@ export function label(score) {
   return { txt: 'Mau', cls: 's-bad' };
 }
 
-const COLORS = { 's-exc': '#2fd6a0', 's-good': '#a3da4f', 's-ok': '#f4c44f', 's-low': '#f28c4d', 's-bad': '#ea5b52' };
+const COLORS = { 's-exc': '#3fd68a', 's-good': '#a9d651', 's-ok': '#f2c94c', 's-low': '#f59a4a', 's-bad': '#ef5f5f' };
 export const scoreColor = (s) => COLORS[label(s).cls];
 
 export function confLabel(c) {
