@@ -1,16 +1,32 @@
 # 🎣 Pesca Setúbal
 
-Dashboard (webapp) que mostra logo **os melhores dias e horas para pescar** em Setúbal, Outão, Sesimbra e Cabo Espichel, nos próximos 10 dias.
+Dashboard (webapp) que mostra logo **os melhores dias e horas para pescar** em Setúbal, Outão, Sesimbra e Cabo Espichel, nos próximos ~10 dias — **cruzando várias fontes de previsão** numa nota única com índice de confiança.
 
-- **Nota diária 0–100** e ranking dos dias (top 3 marcados).
-- **Melhor janela de 2 h** de cada dia, com alternativa.
-- **Gráfico interativo** da maré com períodos solunares, dia/noite e nota hora a hora: toque numa hora para ver o detalhe.
-- Preia-mares e baixa-mares, coeficiente estimado, nascer/pôr do sol e da lua, fase da lua e próximas fases.
-- Vento, rajadas, ondulação, chuva, pressão e temperatura da água.
+**Live:** https://gustavozacarias04.github.io/pesca-setubal/
+
+- **Nota diária 0–100**, ranking dos dias e **confiança** (quanto as fontes concordam).
+- **Melhor janela de 2 h** de cada dia, com alternativa e o porquê.
+- Detalhe por separadores: **Resumo · Maré & Solunar · Vento & Chuva · Ondulação · Hora a hora · Fontes** — toque em qualquer hora dos gráficos.
+- **Avisos do IPMA** para o distrito, previsão oficial e estado do mar.
 - 3 tipos de pesca: **Costa**, **Barco** e **Estuário** (os limites de vento e ondas mudam).
-- Funciona como app no telemóvel (PWA): "Adicionar ao ecrã principal". Guarda a última previsão para abrir sem rede.
+- Funciona como app no telemóvel (PWA) e guarda a última previsão para abrir sem rede.
 
-É só HTML/CSS/JS, sem servidor, sem build e sem chaves de API. Os dados vêm do [Open-Meteo](https://open-meteo.com/) (gratuito, CC BY 4.0). O sol e a lua são calculados no próprio browser.
+É só HTML/CSS/JS, sem servidor, sem build e sem chaves de API.
+
+## Fontes cruzadas
+
+| Fonte | O que dá | Como entra |
+|---|---|---|
+| 7 modelos meteorológicos via Open-Meteo: ECMWF IFS, Météo-France ARPEGE/AROME, DWD ICON, Met Office UKMO, NOAA GFS, ECCC GEM, JMA GSM | vento, rajadas, direção, chuva, pressão | **mediana ponderada** por hora (modelos melhores para Portugal pesam mais); mín–máx mostrado como faixa |
+| Ensemble ECMWF (51 cenários) | probabilidade de vento > 25 km/h, rajadas > 50 km/h, chuva | baixa a nota quando há risco; mede a incerteza |
+| 5 modelos de ondulação: Météo-France MFWAM, DWD EWAM/GWAM, ECMWF WAM, NOAA GFS Wave | altura, período, direção | mediana ponderada pela resolução junto à costa; modelos com célula em terra são descartados |
+| Open-Meteo Marine | nível do mar (maré) e temperatura da água | maré calibrada para o porto (ver abaixo) |
+| IPMA (dados abertos) | previsão oficial de Setúbal, estado do mar (Lisboa/Sines costa), **avisos** do distrito | aviso amarelo −15%, laranja/vermelho limita a 30 |
+| Cálculo local | sol, lua, fases, períodos solunares | base da atividade do peixe |
+
+A **confiança** de cada dia combina a diferença de vento e ondas entre modelos, a dispersão do ensemble, a certeza da chuva e a distância no tempo.
+
+Sites como tabuademares, Windguru ou similares não são lidos diretamente: não têm API pública, o browser bloqueia pedidos a outros domínios e os conteúdos têm direitos reservados. As fontes acima são os dados de origem que esses sites usam.
 
 ## Publicar no GitHub Pages
 
@@ -45,7 +61,7 @@ e abre `http://localhost:8000`.
 
 **Por hora** — atividade do peixe = 35% solunar (períodos maiores de 2 h no trânsito da lua, menores de 1 h no nascer/ocaso da lua) + 35% movimento da maré (corrente, enchente, perto da preia-mar) + 15% luz (alvorada/ocaso) + 15% tendência da pressão. Multiplica pelas condições (vento, rajadas, ondas, chuva).
 
-**Por dia** — (40% melhor janela de 2 h + 35% fase da lua + 25% amplitude da maré) × condições médias das 6 h às 21 h. +3 se um período maior coincidir com a alvorada ou o ocaso. Tempo perigoso limita a nota a 30.
+**Por dia** — (40% melhor janela de 2 h + 35% fase da lua + 25% amplitude da maré) × condições médias das 6 h às 21 h. +3 se um período maior coincidir com a alvorada ou o ocaso. Tempo perigoso, avisos laranja/vermelho ou mais de 50% de cenários com rajadas fortes limitam a nota.
 
 Os pesos e os limites estão em [`js/score.js`](js/score.js) e no fim de `buildModel` em [`js/app.js`](js/app.js), se quiseres afinar à tua maneira de pescar.
 
@@ -69,9 +85,13 @@ Para juntar outro pesqueiro, acrescenta uma entrada a `SPOTS` em `js/config.js` 
 ```
 index.html            página
 css/style.css         estilos
-js/app.js             interface + nota do dia
-js/score.js           modelo de pontuação
-js/data.js            Open-Meteo + processamento das marés
+js/app.js             interface
+js/score.js           pontuação por hora
+js/model.js           nota do dia, confiança, razões
+js/sources.js         todas as fontes (pedidos em paralelo)
+js/consensus.js       consenso entre modelos + IPMA
+js/ui/                ícones, gráficos e formatação
+js/data.js            processamento das marés
 js/astro.js           sol, lua, fases, períodos solunares
 js/config.js          pesqueiros e calibração
 sw.js, manifest.webmanifest, icons/   PWA

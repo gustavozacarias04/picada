@@ -68,19 +68,13 @@ export function conditions(w, mode) {
     gustF = gust > 55 ? 0.6 : 1;
   }
   const rainF = pr <= 30 ? 1 : pr <= 60 ? 0.85 : 0.7;
-  return { f: windF * waveF * gustF * rainF, windF, waveF, gustF, rainF };
+  // risco do ensemble: cenários com rajadas > 50 km/h
+  const riskF = 1 - 0.5 * clamp(w.pGust50 ?? 0);
+  return { f: windF * waveF * gustF * rainF * riskF, windF, waveF, gustF, rainF, riskF };
 }
 
 /** Proximidade da lua nova/cheia (1 até ±1,5 dias, 0.25 nos quartos). */
 export function moonFactor(phase) {
   const x = Math.min(phase, Math.abs(phase - 0.5), 1 - phase); // 0..0.25 do ciclo
   return x <= 0.05 ? 1 : 1 - ((x - 0.05) / 0.2) * 0.75;
-}
-
-export function label(score) {
-  if (score >= 80) return { txt: 'Excelente', cls: 's-exc' };
-  if (score >= 65) return { txt: 'Bom', cls: 's-good' };
-  if (score >= 50) return { txt: 'Razoável', cls: 's-ok' };
-  if (score >= 35) return { txt: 'Fraco', cls: 's-low' };
-  return { txt: 'Mau', cls: 's-bad' };
 }
