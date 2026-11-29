@@ -33,7 +33,7 @@ rememberSpot(state.spot);
 try { Object.keys(localStorage).filter((k) => k.startsWith('src:') || k.startsWith('raw:')).forEach((k) => localStorage.removeItem(k)); } catch { /* privado */ }
 
 const TABS = () => [
-  { id: 'dia', label: 'O dia', ic: I.clock },
+  { id: 'dia', label: 'Gráfico', ic: I.clock },
   { id: 'especies', label: 'Espécies', ic: I.hook },
   { id: 'tempo', label: 'Tempo e mar', ic: I.wave },
   ...(catchesEnabled() ? [{ id: 'capturas', label: 'Capturas', ic: I.fish }] : []),
@@ -87,30 +87,68 @@ const reasonsHtml = (chips, n = 5) => `<ul class="reasons">${chips.slice(0, n).m
 const factor = (name, v) => `<div class="factor"><span>${name}</span><div class="fb"><i style="width:${Math.round(clamp(v) * 100)}%"></i></div><span class="n">${Math.round(clamp(v) * 100)}</span></div>`;
 const badge = (d) => `<span class="badge-lab ${d.lab.cls}"><b>${d.lab.txt}</b><span>${d.score}</span></span>`;
 
-// ---------- a resposta: melhor dia ----------
+// ---------- o essencial: cartão do dia escolhido ----------
+const dayTitle = (d, i) => (i === 0 ? 'Hoje, ' : i === 1 ? 'Amanhã, ' : wdLong(d.ds) + ', ') + dml(d.ds);
+const lvl = (cls, txt) => `<span class="t-s ${cls}">${txt}</span>`;
+
+// quatro factos, cada um com um veredicto em palavras simples
+function tiles(d) {
+  const mode = state.mode, w = d.maxWind, g = d.maxGust, hs = d.maxHs;
+  const times = (k) => d.ext.filter((e) => e.type === k).map((e) => tm(e.time)).join(' · ') || '—';
+  const tide = d.co ? (d.co.coef >= 80 ? lvl('ok', 'Marés vivas: muita corrente') : d.co.coef < 50 ? lvl('mid', 'Marés mortas: pouca corrente') : lvl('ok', 'Marés médias')) : '';
+  const wind = w <= 20 ? lvl('ok', 'Fraco: bom') : w <= 30 ? lvl('mid', 'Moderado') : lvl('bad', 'Forte: difícil');
+  let sea;
+  if (mode === 'barco') sea = hs < 1 ? lvl('ok', 'Calmo: bom') : hs <= 2 ? lvl('mid', 'Agitado') : lvl('bad', 'Perigoso');
+  else if (mode === 'estuario') sea = hs < 1.5 ? lvl('ok', 'Abrigado') : lvl('mid', 'Mar lá fora agitado');
+  else sea = hs < 0.5 ? lvl('mid', 'Muito calmo') : hs <= 1.5 ? lvl('ok', 'Mexido: bom') : hs <= 2.5 ? lvl('mid', 'Agitado: cuidado') : lvl('bad', 'Perigoso nas rochas');
+  const r = d.daily.rain ?? 0;
+  const rain = r < 20 ? lvl('ok', 'Sem chuva') : r < 50 ? lvl('mid', `Pode chover (${n0(r)}%)`) : lvl('bad', `Chuva provável (${n0(r)}%)`);
+  return `<div class="tiles">
+    <div class="tile"><div class="t-k">${I.tide()} Maré</div><div class="t-v"><span class="tag HW">Cheia</span> ${times('HW')}</div><div class="t-v"><span class="tag LW">Vazia</span> ${times('LW')}</div>${tide}</div>
+    <div class="tile"><div class="t-k">${I.wind()} Vento</div><div class="t-v">${d.midDir != null ? windArrow(d.midDir, 15) : ''} até ${n0(w)} km/h</div><div class="t-v2">rajadas até ${n0(g)}</div>${wind}</div>
+    <div class="tile"><div class="t-k">${I.wave()} Ondas</div><div class="t-v">até ${n1(hs)} m</div><div class="t-v2">${d.sst != null ? `água a ${n0(d.sst)}°` : '&nbsp;'}</div>${sea}</div>
+    <div class="tile"><div class="t-k">${I.sun()} Tempo</div><div class="t-v">${weatherIcon(d.daily.code, 18)} ${WMO_PT[d.daily.code] || '—'}</div><div class="t-v2">${n0(d.daily.tmin)}–${n0(d.daily.tmax)}°</div>${rain}</div>
+  </div>`;
+}
+
 function renderAnswer() {
-  const m = state.model, bi = bestIndex(m.days), d = m.days[bi];
-  const today = m.days[0];
+  const m = state.model, bi = bestIndex(m.days), i = state.day, d = m.days[i], b = m.days[bi];
   const el = $('#answer');
   el.className = 'answer ' + d.lab.cls;
   const conf = confLabel(d.conf.c);
+  const fish = d.species.filter((x) => !x.defeso && x.score >= 30).slice(0, 3);
+  const warns = [
+    ...d.restrictions.map((x) => [x.level === 'ban' ? 'lv3' : x.level === 'boat' ? 'lv2' : 'lv1', x.text]),
+    ...(d.ip.warnings || []).map((w) => [`lv${({ yellow: 1, orange: 2, red: 3 })[w.awarenessLevelID] || 1}`, `Aviso ${LEVEL_PT[w.awarenessLevelID]} do IPMA: ${w.awarenessTypeName.toLowerCase()} (${tm(w.start)}–${tm(w.end)}).`]),
+  ];
   el.innerHTML = `
+    <div class="ans-nav">
+      <button class="icon-btn" id="prev" aria-label="Dia anterior" ${i === 0 ? 'disabled' : ''}>${I.left()}</button>
+      ${i === bi ? `<span class="best-is">${I.star()} O melhor dia</span>`
+        : `<button class="best-go" type="button" id="ansGo">${I.star()} Melhor dia: <b>${dayName(b, bi)} ${dm(b.ds)}</b> (${b.score}) ${I.right()}</button>`}
+      <button class="icon-btn" id="next" aria-label="Dia seguinte" ${i === m.days.length - 1 ? 'disabled' : ''}>${I.right()}</button>
+    </div>
     <div class="ans-main">
       <div class="ring" style="--p:${d.score}"><div><b>${d.score}</b><span>de 100</span></div></div>
       <div class="ans-txt">
-        <div class="eyebrow">Melhor dia para pescar${bi === 0 ? '' : ' nos próximos dias'}</div>
-        <h2 class="ans-day">${bi === 0 ? 'Hoje' : bi === 1 ? 'Amanhã' : wdLong(d.ds)}, ${dml(d.ds)}</h2>
-        <div class="ans-when">${badge(d)} ${d.best[0] ? `<span>${I.fish()} Vai das <b>${tm(d.best[0].t)}</b> às <b>${tm(d.best[0].t + 2 * H)}</b></span>` : ''}</div>
+        <h2 class="ans-day">${dayTitle(d, i)}</h2>
+        <div class="ans-when">${badge(d)}</div>
       </div>
     </div>
-    ${reasonsHtml(d.chips, 4)}
+    <div class="ans-hours">${d.past ? '<span class="muted">As melhores horas deste dia já passaram.</span>'
+      : `<span class="ah-k">${I.fish()} Melhores horas</span><span class="ah-v"><b>${winTxt(d.best[0])}</b>${d.best[1] ? `<span class="muted">e</span><b>${winTxt(d.best[1])}</b>` : ''}</span>`}</div>
+    ${warns.length ? `<div class="ans-warn">${warns.map(([c, t]) => `<div class="warnbox ${c}">${I.alert()}<div>${t}</div></div>`).join('')}</div>` : ''}
+    ${tiles(d)}
+    ${fish.length ? `<div class="ans-fish"><span class="af-k">${I.hook()} Peixe com mais hipóteses</span><div class="af-list">${fish.map((x) => `<button class="fchip" type="button" data-goto="especies" style="--c:${scoreColor(x.score)}">${x.name}<b>${x.score}</b></button>`).join('')}</div></div>` : ''}
+    ${reasonsHtml(d.chips, 3)}
     <div class="ans-foot">
       <span class="conf ${conf.cls}"><span class="dots"><i></i><i></i><i></i></span>${conf.long}</span>
-      ${bi !== state.day ? `<button class="link-btn" id="ansGo">Ver este dia ${I.right()}</button>` : ''}
     </div>
-    ${bi !== 0 && !today.past ? `<div class="ans-today">Hoje: <b style="color:${scoreColor(today.score)}">${today.lab.txt} (${today.score})</b>${today.best[0] ? ` · melhor das ${tm(today.best[0].t)} às ${tm(today.best[0].t + 2 * H)}` : ''}</div>` : ''}
-    ${nowLine()}`;
-  $('#ansGo')?.addEventListener('click', () => selectDay(bi, true));
+    ${i === 0 ? nowLine() : ''}`;
+  $('#prev').onclick = () => selectDay(i - 1);
+  $('#next').onclick = () => selectDay(i + 1);
+  $('#ansGo')?.addEventListener('click', () => selectDay(bi));
+  $$('#answer [data-goto]').forEach((x) => { x.onclick = () => openTech(x.dataset.goto); });
   renderAlerts();
 }
 
@@ -121,34 +159,35 @@ function nowLine() {
   if (!hr) return '';
   const c = hr.c, next = m.tide.ext.find((e) => e.time > now), rising = m.tide.rate(now) > 0;
   return `<div class="nowline"><span class="nl-k">Agora</span>
-    <span>${I.tide()} ${rising ? 'A encher' : 'A vazar'}${next ? ` · ${next.type === 'HW' ? 'preia-mar' : 'baixa-mar'} às ${tm(next.time)}` : ''}</span>
+    <span>${I.tide()} ${rising ? 'A encher' : 'A vazar'}${next ? ` · ${next.type === 'HW' ? 'cheia' : 'vazia'} às ${tm(next.time)}` : ''}</span>
     <span>${windArrow(c.dir, 15)} ${n0(c.wind)} km/h ${compass(c.dir)}</span>
     <span>${I.wave()} ${n1(c.hs)} m</span>
     ${c.sst != null ? `<span>${I.thermo()} água ${n0(c.sst)}°</span>` : ''}</div>`;
 }
 
-// aviso no topo só quando há algo importante (avisos IPMA, zona interdita)
+// faixa no topo: só os avisos de HOJE quando se está a ver outro dia (o cartão já mostra os do dia escolhido)
 function renderAlerts() {
   const m = state.model, today = m.days[0];
   const msgs = [];
-  for (const x of today.restrictions.filter((r) => r.level === 'ban')) msgs.push(['lv3', x.text]);
-  const lv = { yellow: 1, orange: 2, red: 3 };
-  const w = [...(today.ip.warnings || [])].sort((a, b) => (lv[b.awarenessLevelID] ?? 0) - (lv[a.awarenessLevelID] ?? 0))[0];
-  if (w) msgs.push([`lv${lv[w.awarenessLevelID]}`, `Aviso ${LEVEL_PT[w.awarenessLevelID]} do IPMA hoje: ${w.awarenessTypeName.toLowerCase()} (até ${tm(w.end)}).`]);
+  if (state.day !== 0) {
+    for (const x of today.restrictions.filter((r) => r.level === 'ban')) msgs.push(['lv3', 'Hoje: ' + x.text]);
+    const lv = { yellow: 1, orange: 2, red: 3 };
+    const w = [...(today.ip.warnings || [])].sort((a, b) => (lv[b.awarenessLevelID] ?? 0) - (lv[a.awarenessLevelID] ?? 0))[0];
+    if (w) msgs.push([`lv${lv[w.awarenessLevelID]}`, `Aviso ${LEVEL_PT[w.awarenessLevelID]} do IPMA hoje: ${w.awarenessTypeName.toLowerCase()} (até ${tm(w.end)}).`]);
+  }
   $('#alertBar').innerHTML = msgs.map(([c, t]) => `<div class="warnbox ${c}">${I.alert()}<div>${t}</div></div>`).join('');
 }
 
-// ---------- a semana ----------
+// ---------- escolher o dia ----------
 function renderDays() {
   const m = state.model, bi = bestIndex(m.days);
-  $('#days').innerHTML = m.days.map((d, i) => `<button class="day ${d.lab.cls} ${i === state.day ? 'sel' : ''}" data-i="${i}" aria-pressed="${i === state.day}" aria-label="${dayName(d, i)} ${dm(d.ds)}: ${d.lab.txt}, nota ${d.score}">
+  $('#days').innerHTML = m.days.map((d, i) => `<button class="day ${d.lab.cls} ${i === state.day ? 'sel' : ''}" data-i="${i}" aria-pressed="${i === state.day}" aria-label="${dayName(d, i)} ${dm(d.ds)}: ${d.lab.txt}, nota ${d.score}${i === bi ? ', melhor dia' : ''}">
       ${i === bi ? `<span class="star" title="Melhor dia">${I.star()}</span>` : ''}${d.danger || d.warnLevel ? `<span class="wbadge" title="Atenção">${I.alert()}</span>` : ''}
       <span class="wd">${dayName(d, i)}</span><span class="dt">${dm(d.ds)}</span>
-      ${weatherIcon(d.daily.code, 30)}
-      <span class="lb">${d.lab.txt}</span><span class="sc">${d.score}</span>
-      <span class="win">${d.past ? 'já passou' : tm(d.best[0]?.t)}</span>
+      ${weatherIcon(d.daily.code, 26)}
+      <span class="sc">${d.score}</span><span class="lb">${d.lab.txt}</span>
     </button>`).join('');
-  $$('#days .day').forEach((b) => { b.onclick = () => selectDay(+b.dataset.i, true); });
+  $$('#days .day').forEach((b) => { b.onclick = () => selectDay(+b.dataset.i); });
   const strip = $('#days'), sel = $('#days .day.sel');
   if (sel && strip.scrollWidth > strip.clientWidth) {
     const l = sel.offsetLeft - strip.offsetLeft, r = l + sel.offsetWidth;
@@ -157,34 +196,40 @@ function renderDays() {
   }
 }
 
-function selectDay(i, scroll) {
+function selectDay(i) {
   state.day = i; state.hour = null;
   renderAnswer(); renderDays(); renderDetail();
-  if (scroll) $('#detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const a = $('#answer'), top = a.getBoundingClientRect().top;
+  if (top < 60 || top > innerHeight * 0.6) a.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-// ---------- detalhe de um dia ----------
+// ---------- zona técnica (fechada por defeito; lembra-se se a abriste) ----------
 function renderDetail() {
   const m = state.model, d = m.days[state.day];
+  const open = store.get('tech', false);
   const el = $('#detail');
-  el.className = 'detail ' + d.lab.cls;
+  el.className = 'detail tech ' + d.lab.cls + (open ? ' open' : '');
   if (!TABS().some((t) => t.id === state.tab)) state.tab = 'dia';
   el.innerHTML = `
-    <div class="d-head">
-      <button class="icon-btn" id="prev" aria-label="Dia anterior" ${state.day === 0 ? 'disabled' : ''}>${I.left()}</button>
-      <div class="d-mid">
-        <div class="d-title">${state.day === 0 ? 'Hoje, ' + dml(d.ds) : state.day === 1 ? 'Amanhã, ' + dml(d.ds) : `${wdLong(d.ds)}, ${dml(d.ds)}`}</div>
-        <div class="d-sub">${badge(d)}<span>${weatherIcon(d.daily.code, 20)} ${WMO_PT[d.daily.code] || ''} · ${n0(d.daily.tmin)}–${n0(d.daily.tmax)}°</span></div>
-        <div class="d-best">${d.past ? 'As melhores horas deste dia já passaram.' : `${I.fish()} Melhores horas: <b>${winTxt(d.best[0])}</b>${d.best[1] ? ` e <b>${winTxt(d.best[1])}</b>` : ''}`}</div>
-      </div>
-      <button class="icon-btn" id="next" aria-label="Dia seguinte" ${state.day === m.days.length - 1 ? 'disabled' : ''}>${I.right()}</button>
-    </div>
-    <div class="tabs" role="tablist">${TABS().map((t) => `<button class="tab" role="tab" data-t="${t.id}" aria-selected="${t.id === state.tab}">${t.ic()} ${t.label}</button>`).join('')}</div>
-    <div id="tabBody"></div>`;
-  $('#prev').onclick = () => selectDay(state.day - 1);
-  $('#next').onclick = () => selectDay(state.day + 1);
+    <button class="tech-head" type="button" id="techToggle" aria-expanded="${open}" aria-controls="techBody">
+      <span class="th-ic">${I.layers()}</span>
+      <span class="th-txt"><b>Zona técnica</b><small>Gráfico hora a hora, vento e ondas, modelos, espécies e regras</small></span>
+      <span class="th-chev">${I.down()}</span>
+    </button>
+    <div class="tech-body" id="techBody" ${open ? '' : 'hidden'}>
+      <div class="tech-day">${dayTitle(d, state.day)} ${badge(d)}</div>
+      <div class="tabs" role="tablist">${TABS().map((t) => `<button class="tab" role="tab" data-t="${t.id}" aria-selected="${t.id === state.tab}">${t.ic()} ${t.label}</button>`).join('')}</div>
+      <div id="tabBody"></div>
+    </div>`;
+  $('#techToggle').onclick = () => { store.set('tech', !open); renderDetail(); };
   $$('#detail .tab').forEach((b) => { b.onclick = () => { state.tab = b.dataset.t; $$('#detail .tab').forEach((x) => x.setAttribute('aria-selected', x === b)); renderTab(); }; });
-  renderTab();
+  if (open) renderTab();
+}
+
+function openTech(tab) {
+  state.tab = tab; store.set('tech', true);
+  renderDetail();
+  $('#detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function selHour(d) { return state.hour ?? d.best[0]?.t ?? d.hours[0]?.t; }

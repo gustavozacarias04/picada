@@ -79,6 +79,7 @@ await fs.writeFile(path.join(OUT, 'data', 'index.json'), JSON.stringify({ builtA
 
 // ---------- 4. moldura comum ----------
 // marca: a palavra "picada" em que o ponto do i é uma boia
+const STAR_TXT = '<span class="star-k">★</span> = melhor dia';
 const WORDMARK = `<span class="wm" aria-hidden="true">p<span class="wm-i">ı<svg class="wm-dot" viewBox="0 0 20 30"><path d="M10 1v7" stroke="#f4f8fb" stroke-width="2.2" stroke-linecap="round"/><path d="M3 17c0-5 3-9 7-9s7 4 7 9z" fill="#ff5a3c"/><path d="M3 17h14c0 3-3 6-7 6s-7-3-7-6z" fill="#f4f8fb"/><path d="M3 17h14" stroke="#0a2540" stroke-width="1.2"/><path d="M0 26c2.5 0 2.5-1.6 5-1.6s2.5 1.6 5 1.6 2.5-1.6 5-1.6 2.5 1.6 5 1.6" fill="none" stroke="#3dd6d0" stroke-width="1.8" stroke-linecap="round"/></svg></span>cada</span>`;
 const pickerHtml = () => `<dialog id="picker" class="picker" aria-label="Escolher pesqueiro">
   <div class="pk-top"><label class="pk-search">${I.search()}<input id="pkSearch" type="search" placeholder="Procurar pesqueiro ou localidade…" autocomplete="off" aria-label="Procurar pesqueiro"></label>
@@ -182,12 +183,12 @@ for (const s of spots) {
     </div>
     <div id="error" class="error" hidden></div>
     <div id="alertBar" class="alertbar"></div>
-    <section class="answer" id="answer" aria-label="Melhor dia para pescar"><div class="skeleton" style="height:190px"></div></section>
-    <section class="week" aria-label="Esta semana">
-      <div class="sec-head"><h2>Dia a dia</h2><div class="scale" aria-hidden="true"><span style="--c:var(--s-bad)">Mau</span><span style="--c:var(--s-low)">Fraco</span><span style="--c:var(--s-ok)">Razoável</span><span style="--c:var(--s-good)">Bom</span><span style="--c:var(--s-exc)">Excelente</span></div></div>
+    <section class="week" aria-label="Escolhe o dia">
+      <div class="sec-head"><h2>Escolhe o dia</h2><span class="muted small">${STAR_TXT}</span></div>
       <div class="strip" id="days"></div>
     </section>
-    <section class="detail" id="detail" aria-label="Detalhe do dia"></section>
+    <section class="answer" id="answer" aria-label="O essencial do dia"><div class="skeleton" style="height:190px"></div></section>
+    <section class="detail tech" id="detail" aria-label="Zona técnica"></section>
     <section class="card seo" aria-label="Resumo — ${esc(s.name)}">
       <p class="updated muted small" id="updated">Atualizado ${dt(builtAt)}</p>
       <h2>Tábua de marés — ${esc(s.name)}</h2>
