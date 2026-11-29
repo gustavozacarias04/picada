@@ -1,4 +1,4 @@
-# 🎣 Dia de Pesca
+# 🎣 Picada
 
 Previsão de pesca e marés para **58 pesqueiros da costa continental portuguesa**, de Caminha a Vila Real de Santo António. Cada pesqueiro tem uma nota de 0 a 100 por dia e por hora, que cruza **13 fontes**: marés calibradas, solunar, 7 modelos meteorológicos, o ensemble do ECMWF, 5 modelos de ondulação e o IPMA.
 
@@ -40,7 +40,7 @@ GitHub Actions (4×/dia)                      Browser
 - **Regras** ([`js/rules.js`](js/rules.js)): resumo oficial da DGRM (licença, 10 kg/dia, marcação, zonas proibidas), tamanhos mínimos (tabela de 26/02/2026), defesos (corvina em junho; sargo e safia em fevereiro e bodião de março a maio no PNSACV; juliana de janeiro a abril) e áreas protegidas (pesca embarcada só de quinta a segunda de outubro a maio nos parques; zonas interditas como Arrifana, Cabo Sardão, Ilha do Pessegueiro e Ilhotes do Martinhal). Rever estas regras quando a DGRM publicar novas tabelas.
 - **Guardar**: a estrela guarda pesqueiros no telemóvel; aparecem no topo da página inicial.
 - **Alertas por calendário**: `cal/<id>.ics` — dias com nota ≥ 65 como eventos à hora da melhor janela, com aviso na véspera às 20 h. Funciona em iPhone, Mac, Outlook e Google Calendar, sem servidor.
-- **Canal de Telegram** (opcional): [`scripts/telegram.mjs`](scripts/telegram.mjs) publica todas as manhãs as melhores oportunidades do país. Para ativar: criar um bot com o @BotFather, criar um canal público e pôr o bot como administrador, e acrescentar no GitHub (**Settings → Secrets and variables → Actions**) os segredos `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` (ex.: `@diadepesca`). Depois pôr o link do canal em `SITE.telegram` em `js/config.js`.
+- **Canal de Telegram** (opcional): [`scripts/telegram.mjs`](scripts/telegram.mjs) publica todas as manhãs as melhores oportunidades do país. Para ativar: criar um bot com o @BotFather, criar um canal público e pôr o bot como administrador, e acrescentar no GitHub (**Settings → Secrets and variables → Actions**) os segredos `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` (ex.: `@picadapt`). Depois pôr o link do canal em `SITE.telegram` em `js/config.js`.
 - **Widget**: `widget/<id>/` é um cartão para clubes, lojas e blogs porem no site com um `<iframe>` (o código aparece no botão «No teu site» de cada pesqueiro).
 
 ## Marés: calibração
@@ -91,11 +91,11 @@ Para testar só alguns pesqueiros: `node scripts/build.mjs --only=sesimbra,nazar
 
 ## Domínio próprio
 
-Quando houver domínio (por ex. `diadepesca.pt`):
+Quando houver domínio (por ex. `picada.pt`):
 1. Mudar `SITE.url` em [`js/config.js`](js/config.js).
 2. Criar o ficheiro `CNAME` na raiz com o domínio e acrescentá-lo à lista de ficheiros copiados em `scripts/build.mjs`.
 3. Em **Settings → Pages → Custom domain**, pôr o domínio e ativar HTTPS; no registo DNS, apontar para o GitHub Pages.
-4. Submeter `https://diadepesca.pt/sitemap.xml` no Google Search Console.
+4. Submeter `https://picada.pt/sitemap.xml` no Google Search Console.
 
 ## Limites
 

@@ -595,3 +595,13 @@ dialog.picker .pk-body { flex: 1 1 auto; min-height: 0; overscroll-behavior: con
 /* a cor da resposta segue a nota */
 .answer.s-exc { --c: var(--s-exc); } .answer.s-good { --c: var(--s-good); } .answer.s-ok { --c: var(--s-ok); } .answer.s-low { --c: var(--s-low); } .answer.s-bad { --c: var(--s-bad); }
 @media (max-width: 560px) { .brand > .b-title { display: none; } }
+
+/* marca Picada: o ponto do i é uma boia */
+.brand { gap: 0; }
+.wm { position: relative; display: inline-flex; align-items: baseline; font-weight: 800; font-size: 1.6rem; letter-spacing: -1.2px; line-height: 1; color: #f4f8fb; padding-top: .35em; }
+.wm-i { position: relative; display: inline-block; }
+.wm-dot { position: absolute; left: 50%; bottom: .53em; width: .62em; height: .93em; transform: translateX(-52%); overflow: visible; }
+.brand:hover .wm-dot { animation: bob 1.2s ease-in-out; }
+@keyframes bob { 0%, 100% { transform: translate(-52%, 0); } 30% { transform: translate(-52%, .18em) rotate(-8deg); } 60% { transform: translate(-52%, -.05em); } }
+@media (max-width: 560px) { .wm { font-size: 1.4rem; } }
+.brand > .wm { display: inline-flex; white-space: nowrap; }

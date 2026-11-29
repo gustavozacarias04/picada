@@ -2,11 +2,11 @@
 export { SPOTS, REGIONS, ALIASES, DEFAULT_SPOT, TIDE_ACC } from './spots.js';
 
 export const SITE = {
-  name: 'Dia de Pesca',
+  name: 'Picada',
   tagline: 'Previsão de pesca e marés para a costa portuguesa',
   // endereço público (canonical e sitemap). Ao ligar o domínio .pt, mudar só aqui.
   url: 'https://gustavozacarias04.github.io/pesca-setubal/',
-  // canal público de Telegram (ex.: 'https://t.me/diadepesca'); vazio = escondido
+  // canal público de Telegram (ex.: 'https://t.me/picadapt'); vazio = escondido
   telegram: '',
   // registo de capturas (Supabase): URL do projeto e chave pública "anon".
   // A chave anon é pública por natureza (fica no browser); a segurança está nas regras RLS

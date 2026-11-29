@@ -1,13 +1,13 @@
 {
-  "name": "Dia de Pesca",
-  "short_name": "Dia de Pesca",
+  "name": "Picada — previsão de pesca",
+  "short_name": "Picada",
   "description": "Melhores dias e horas para pescar na costa portuguesa: marés, solunar, vento e ondulação.",
   "lang": "pt-PT",
   "start_url": "./?origem=app",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#06111d",
-  "theme_color": "#06111d",
+  "background_color": "#0a2540",
+  "theme_color": "#0a2540",
   "icons": [
     {
       "src": "icons/icon.svg",

@@ -78,6 +78,8 @@ const summary = spots.filter((s) => results.has(s.id)).map((s) => {
 await fs.writeFile(path.join(OUT, 'data', 'index.json'), JSON.stringify({ builtAt, spots: summary }));
 
 // ---------- 4. moldura comum ----------
+// marca: a palavra "picada" em que o ponto do i é uma boia
+const WORDMARK = `<span class="wm" aria-hidden="true">p<span class="wm-i">ı<svg class="wm-dot" viewBox="0 0 20 30"><path d="M10 1v7" stroke="#f4f8fb" stroke-width="2.2" stroke-linecap="round"/><path d="M3 17c0-5 3-9 7-9s7 4 7 9z" fill="#ff5a3c"/><path d="M3 17h14c0 3-3 6-7 6s-7-3-7-6z" fill="#f4f8fb"/><path d="M3 17h14" stroke="#0a2540" stroke-width="1.2"/><path d="M0 26c2.5 0 2.5-1.6 5-1.6s2.5 1.6 5 1.6 2.5-1.6 5-1.6 2.5 1.6 5 1.6" fill="none" stroke="#3dd6d0" stroke-width="1.8" stroke-linecap="round"/></svg></span>cada</span>`;
 const pickerHtml = () => `<dialog id="picker" class="picker" aria-label="Escolher pesqueiro">
   <div class="pk-top"><label class="pk-search">${I.search()}<input id="pkSearch" type="search" placeholder="Procurar pesqueiro ou localidade…" autocomplete="off" aria-label="Procurar pesqueiro"></label>
     <button id="pkClose" class="icon-btn" type="button" aria-label="Fechar">${I.x()}</button></div>
@@ -108,10 +110,10 @@ function layout({ base, title, desc, canonical, body, jsonld, spotId = '', home 
   <meta property="og:image" content="${SITE.url}icons/icon-512.png">
   <meta property="og:locale" content="pt_PT">
   <meta name="twitter:card" content="summary">
-  <meta name="theme-color" content="#06111d">
+  <meta name="theme-color" content="#0a2540">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -123,8 +125,7 @@ function layout({ base, title, desc, canonical, body, jsonld, spotId = '', home 
   <header class="top">
     <div class="top-in">
       <a class="brand" href="./" aria-label="${SITE.name} — início">
-        <img class="logo" src="icons/icon.svg" alt="" width="40" height="40">
-        <span class="b-title">${SITE.name}</span>
+        ${WORDMARK}
       </a>
       <button class="pick" type="button" data-pick aria-haspopup="dialog">${I.pin()}<span class="pick-name">${spotId ? esc(SPOTS.find((x) => x.id === spotId).name) : 'Escolher pesqueiro'}</span>${I.down()}</button>
     </div>
@@ -344,7 +345,7 @@ for (const s of spots) {
     const tides = d.ext.map((e) => `${e.type === 'HW' ? 'Preia-mar' : 'Baixa-mar'} ${tm(e.time)} (${n1(e.h)} m)`).join(' · ');
     const desc = `Nota ${d.score}/100 (${d.lab.txt}) · confiança ${confLabel(d.conf.c).txt}\nMelhor janela: ${tm(t0)}–${tm(t1)}${d.best[1] ? ` · alternativa ${tm(d.best[1].t)}–${tm(d.best[1].t + 2 * H)}` : ''}\nEspécies: ${sp}\nMarés: ${tides}\nVento máx. ${n0(d.maxWind)} km/h · ondas ${n1(d.maxHs)} m\n${SITE.url}${s.id}/`;
     const eve = new Date(d.ds - 4 * H); // véspera às 20 h, hora de Lisboa (ds é a meia-noite local)
-    lines.push('BEGIN:VEVENT', `UID:${s.id}-${icsDate(d.ds).slice(0, 8)}@diadepesca`, `DTSTAMP:${icsDate(builtAt)}`,
+    lines.push('BEGIN:VEVENT', `UID:${s.id}-${icsDate(d.ds).slice(0, 8)}@picada`, `DTSTAMP:${icsDate(builtAt)}`,
       `DTSTART:${icsDate(t0)}`, `DTEND:${icsDate(t1)}`,
       fold(`SUMMARY:${icsEsc(`🎣 ${s.name} — ${d.lab.txt} (${d.score})${sp ? ' · ' + sp.split(', ')[0] : ''}`)}`),
       fold(`DESCRIPTION:${icsEsc(desc)}`), `URL:${SITE.url}${s.id}/`, fold(`LOCATION:${icsEsc(s.name)}`),
