@@ -6,6 +6,8 @@ export const SITE = {
   tagline: 'Previsão de pesca e marés para a costa portuguesa',
   // endereço público (canonical e sitemap). Ao ligar o domínio .pt, mudar só aqui.
   url: 'https://gustavozacarias04.github.io/pesca-setubal/',
+  // canal público de Telegram (ex.: 'https://t.me/diadepesca'); vazio = escondido
+  telegram: '',
 };
 
 export const MODES = {

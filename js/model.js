@@ -6,6 +6,8 @@ import { buildHourly, confidence, ipmaForDay, LEVELS } from './consensus.js';
 import { WEATHER_MODELS, WAVE_MODELS } from './sources.js';
 import { solunarPeriods, solunarFactor, lightFactor, tideFactor, pressureFactor, conditions, moonFactor } from './score.js';
 import { hourOf, n0, n1, label } from './ui/format.js';
+import { speciesDay } from './species.js';
+import { activeRestrictions } from './rules.js';
 
 const H = 3600e3, MIN = 60e3;
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -81,6 +83,13 @@ export function buildModel(src, spot, mode) {
     const boosted = dayPeriods.some((p) => p.kind === 'major' && p.boost);
 
     let score = 100 * (0.40 * bestN + 0.35 * moonF + 0.25 * ampF) * (0.5 + 0.5 * dayCond) + (boosted ? 3 : 0);
+    // regras do dia (defesos, parques, zonas interditas)
+    const noon = new Date(ds + 12 * H);
+    const month = noon.getUTCMonth() + 1, weekday = noon.getUTCDay();
+    const restrictions = activeRestrictions(spot.id, month, weekday);
+    const boatBan = mode === 'barco' && restrictions.some((r) => r.level === 'boat');
+    const spotBan = restrictions.some((r) => r.level === 'ban');
+    if (boatBan || spotBan) score = 0;
     const danger = maxWind > 45 || maxGust > 70 || (mode !== 'estuario' && maxHs > 3.5)
       || (mode === 'barco' && (maxHs > 2.5 || maxWind > 30)) || warnLevel >= 2 || (pGust ?? 0) > 0.5;
     if (warnLevel === 1) score *= 0.85;
@@ -90,6 +99,8 @@ export function buildModel(src, spot, mode) {
 
     // razões
     const chips = [];
+    if (spotBan) chips.push(['warn', 'Zona com pesca lúdica interdita']);
+    if (boatBan) chips.push(['warn', 'Pesca embarcada não autorizada neste dia (parque natural)']);
     const nearWhat = a.phase > 0.25 && a.phase < 0.75 ? 'Lua Cheia' : 'Lua Nova';
     if (moonF >= 0.85) chips.push(['pos', a.name === nearWhat ? a.name : 'Perto da ' + nearWhat]);
     else if (moonF <= 0.55) chips.push(['neg', a.name]);
@@ -126,8 +137,14 @@ export function buildModel(src, spot, mode) {
       return { ...m, ok: true, hs: max(v.map((o) => o.hs)), tp: avg(v.map((o) => o.tp)) };
     });
 
+    const dayObj = { hours, sunrise, sunset, maxHs, sst: avg(hours.map((x) => x.c.sst)) ?? ip.sea?.sst ?? null };
+    const species = speciesDay(dayObj, spot, mode, month, weekday);
+    if (!spotBan && !boatBan && species[0]?.score >= 40) chips.splice(1, 0, ['pos', `Melhor espécie: ${species[0].name}`]);
+
     days.push({
-      i, lead, ds, de, a, sunrise, sunset, hours, best, score, past, lab: label(score), danger, chips, co, conf, ip, warnLevel,
+      i, lead, ds, de, a, sunrise, sunset, hours, best, score, past, danger,
+      lab: spotBan ? { txt: 'Interdito', cls: 's-bad' } : boatBan ? { txt: 'Barco proibido', cls: 's-bad' } : label(score), chips, co, conf, ip, warnLevel,
+      species, restrictions, month, weekday,
       parts: { best: bestN, cond: dayCond, moon: moonF, amp: ampF },
       ext: tide.ext.filter((e) => e.time >= ds && e.time < de),
       periods: dayPeriods,

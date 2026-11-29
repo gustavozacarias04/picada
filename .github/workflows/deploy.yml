@@ -32,6 +32,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      # opcional: só faz alguma coisa se os segredos TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID existirem
+      - name: Publicar resumo no Telegram
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node scripts/telegram.mjs
 
   deploy:
     needs: build

@@ -11,6 +11,7 @@ import { SPOTS, REGIONS, SITE, MODES, DAYS } from '../js/config.js';
 import { fetchSources, clearMemo, configureFetch } from '../js/sources.js';
 import { buildModel, bestIndex } from '../js/model.js';
 import { tm, wdShort, wdLong, dm, dml, dt, n0, n1, label, scoreColor, cap, confLabel } from '../js/ui/format.js';
+import { spotRules, AREAS, RULES_CHECKED } from '../js/rules.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, '_site');
@@ -134,6 +135,11 @@ function layout({ base, title, desc, canonical, body, jsonld, spotId = '', home 
 }
 
 const ABOUT = await fs.readFile(path.join(ROOT, 'templates', 'about.html'), 'utf8');
+function restrictText(s, best) {
+  const r = spotRules(s.id), area = r.area && AREAS[r.area];
+  if (!r.banned && !area) return '';
+  return `<h2>Regras e áreas protegidas — ${esc(s.name)}</h2><p>${r.banned ? esc(r.banned) + ' ' : ''}${area ? `Este pesqueiro fica em ${esc(area.name)}. ${area.embarcada ? 'Entre 1 de outubro e 30 de maio a pesca embarcada nesta área só é autorizada de quinta a segunda-feira e feriados. ' : ''}${area.note ? esc(area.note) + ' ' : ''}` : ''}${r.near ? esc(r.near) + ' ' : ''}Resumo consultado a ${RULES_CHECKED} na DGRM; confirme sempre a legislação em vigor.</p>`;
+}
 const dist = (a, b) => Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos(a.lat * Math.PI / 180));
 
 // ---------- 5. páginas dos pesqueiros ----------
@@ -159,6 +165,7 @@ for (const s of spots) {
     <div class="page-head">
       <nav class="crumbs" aria-label="Navegação"><a href="./">Início</a> <span>›</span> <a href="./#${slug(s.region)}">${esc(s.region)}</a> <span>›</span> <span>${esc(s.name)}</span></nav>
       <h1>Marés e previsão de pesca — ${esc(s.name)}</h1>
+      <div class="ph-actions" id="actions"></div>
     </div>
     <div id="error" class="error" hidden></div>
     <section class="hero" id="hero" aria-label="Melhor dia para pescar">
@@ -180,6 +187,10 @@ for (const s of spots) {
       <h2>Melhores dias para pescar — ${esc(s.name)}</h2>
       ${best ? `<p>Nos próximos ${days.length} dias, o melhor dia para pescar neste pesqueiro é <b>${wdLong(best.ds).toLowerCase()}, ${dml(best.ds)}</b>, com nota <b>${best.score}/100</b> (${best.lab.txt.toLowerCase()}) e melhor janela entre as ${tm(best.best[0]?.t)} e as ${tm(best.best[0] ? best.best[0].t + 2 * H : null)}. A nota junta marés, períodos solunares, fase da lua, vento, ondulação e chuva de 7 modelos meteorológicos, 5 modelos de ondulação e do IPMA.</p>
       <div class="tbl-scroll"><table class="tbl"><thead><tr><th>Dia</th><th>Nota</th><th>Melhor janela</th><th>Vento máx.</th><th>Ondas máx.</th><th>Lua</th><th>Confiança</th></tr></thead><tbody>${dayRows}</tbody></table></div>` : ''}
+      ${best ? `<h2>Espécies em destaque — ${esc(s.name)}</h2>
+      <p>Para ${wdLong(best.ds).toLowerCase()}, ${dml(best.ds)}, as espécies com melhores condições são:</p>
+      <ol class="species-list">${best.species.filter((x) => !x.defeso).slice(0, 4).map((x) => `<li><b>${x.name}</b> — nota ${x.score}, melhor janela ${tm(x.best?.t)}–${tm(x.best ? x.best.t + 2 * H : null)}. Tamanho mínimo ${x.min}.</li>`).join('')}</ol>` : ''}
+      ${restrictText(s, best)}
       <h2>Outros pesqueiros perto</h2>
       <p class="near">${near.map((x) => `<a href="${x.id}/">${esc(x.name)}</a>`).join(' · ')}</p>
     </section>
@@ -257,6 +268,7 @@ const homeBody = `<main class="home">
     </div>
     <svg class="hero-waves" viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden="true"><path class="w1" d="M0 40 Q 75 20 150 40 T 300 40 T 450 40 T 600 40 T 750 40 T 900 40 T 1050 40 T 1200 40 T 1350 40 T 1500 40 V80 H0Z"/><path class="w2" d="M0 52 Q 100 34 200 52 T 400 52 T 600 52 T 800 52 T 1000 52 T 1200 52 T 1400 52 T 1600 52 V80 H0Z"/></svg>
   </section>
+  <section class="card favs" id="favs" hidden><h2>Os teus pesqueiros</h2><div class="rlist" id="favList"></div></section>
   <div class="home-grid">
     <section class="card">
       <h2>Melhores oportunidades dos próximos dias</h2>
@@ -290,6 +302,76 @@ await fs.writeFile(path.join(OUT, 'index.html'), layout({
   canonical: SITE.url, body: homeBody,
   jsonld: { '@context': 'https://schema.org', '@type': 'WebSite', name: SITE.name, url: SITE.url, inLanguage: 'pt-PT', description: SITE.tagline },
 }));
+
+// ---------- 6b. alertas por calendário (.ics) ----------
+// Dias com nota >= 65 viram eventos à hora da melhor janela, com aviso na véspera às 20 h.
+// O UID é fixo por pesqueiro e dia, por isso o calendário atualiza o evento em vez de o duplicar.
+const icsEsc = (t) => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+const icsDate = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+// linhas de no máximo 75 bytes (RFC 5545), sem partir caracteres acentuados ou emojis
+const fold = (line) => {
+  const out = []; let cur = '', bytes = 0;
+  for (const ch of line) {
+    const n = Buffer.byteLength(ch);
+    if (bytes + n > 74) { out.push(cur); cur = ' '; bytes = 1; }
+    cur += ch; bytes += n;
+  }
+  out.push(cur);
+  return out.join('\r\n');
+};
+await fs.mkdir(path.join(OUT, 'cal'), { recursive: true });
+for (const s of spots) {
+  const m = results.get(s.id)?.model;
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//${SITE.name}//PT`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    `X-WR-CALNAME:${icsEsc(`${SITE.name} — ${s.name}`)}`, `X-WR-CALDESC:${icsEsc(`Melhores dias para pescar em ${s.name}`)}`,
+    'X-WR-TIMEZONE:Europe/Lisbon', 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'];
+  for (const d of m?.days || []) {
+    if (d.past || d.score < 65 || !d.best[0]) continue;
+    const t0 = d.best[0].t, t1 = t0 + 2 * H;
+    const sp = d.species.filter((x) => !x.defeso).slice(0, 3).map((x) => x.name).join(', ');
+    const tides = d.ext.map((e) => `${e.type === 'HW' ? 'Preia-mar' : 'Baixa-mar'} ${tm(e.time)} (${n1(e.h)} m)`).join(' · ');
+    const desc = `Nota ${d.score}/100 (${d.lab.txt}) · confiança ${confLabel(d.conf.c).txt}\nMelhor janela: ${tm(t0)}–${tm(t1)}${d.best[1] ? ` · alternativa ${tm(d.best[1].t)}–${tm(d.best[1].t + 2 * H)}` : ''}\nEspécies: ${sp}\nMarés: ${tides}\nVento máx. ${n0(d.maxWind)} km/h · ondas ${n1(d.maxHs)} m\n${SITE.url}${s.id}/`;
+    const eve = new Date(d.ds - 4 * H); // véspera às 20 h, hora de Lisboa (ds é a meia-noite local)
+    lines.push('BEGIN:VEVENT', `UID:${s.id}-${icsDate(d.ds).slice(0, 8)}@diadepesca`, `DTSTAMP:${icsDate(builtAt)}`,
+      `DTSTART:${icsDate(t0)}`, `DTEND:${icsDate(t1)}`,
+      fold(`SUMMARY:${icsEsc(`🎣 ${s.name} — ${d.lab.txt} (${d.score})${sp ? ' · ' + sp.split(', ')[0] : ''}`)}`),
+      fold(`DESCRIPTION:${icsEsc(desc)}`), `URL:${SITE.url}${s.id}/`, fold(`LOCATION:${icsEsc(s.name)}`),
+      `GEO:${s.lat};${s.lng}`, 'TRANSP:TRANSPARENT',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', fold(`DESCRIPTION:${icsEsc(`Amanhã é bom dia para pescar em ${s.name} (${d.score})`)}`),
+      `TRIGGER;VALUE=DATE-TIME:${icsDate(eve.getTime())}`, 'END:VALARM', 'END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  await fs.writeFile(path.join(OUT, 'cal', s.id + '.ics'), lines.join('\r\n') + '\r\n');
+}
+
+// ---------- 6c. widgets para outros sites ----------
+const WIDGET_CSS = `*{box-sizing:border-box}body{margin:0;font-family:Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eaf2f9;background:transparent}
+a{color:inherit;text-decoration:none}.w{display:block;border-radius:16px;padding:14px 16px 12px;background:linear-gradient(135deg,#12365a,#0b2239 60%,#081a2c);border:1px solid rgba(143,184,222,.22);font-feature-settings:"tnum" 1}
+.t{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.n{font-weight:800;font-size:1.05rem}.k{font-size:.68rem;color:#3dd6d0;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+.b{display:flex;gap:12px;align-items:center;margin:10px 0}.s{width:58px;height:58px;border-radius:14px;display:grid;place-items:center;font-weight:800;font-size:1.5rem;color:#06111d;flex:none}
+.d b{display:block;font-size:.95rem}.d span{font-size:.78rem;color:#8ea6bd}
+.g{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:4px;align-items:end;height:62px;margin:6px 0 2px}.g i{display:block;border-radius:4px 4px 2px 2px}
+.l{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:4px;font-size:.6rem;color:#8ea6bd;text-align:center}
+.m{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.74rem;color:#c8d8e6;margin-top:8px}.f{display:flex;justify-content:space-between;font-size:.66rem;color:#8ea6bd;margin-top:8px}`;
+for (const s of spots) {
+  const m = results.get(s.id)?.model;
+  const days = (m?.days || []).slice(0, 7);
+  if (!days.length) continue;
+  const b = days[bestIndex(days)], today = days[0];
+  const html = `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>${esc(s.name)} — ${SITE.name}</title><link rel="canonical" href="${SITE.url}${s.id}/"><style>${WIDGET_CSS}</style></head><body>
+<a class="w" href="${SITE.url}${s.id}/" target="_blank" rel="noopener">
+  <div class="t"><span class="n">${esc(s.name)}</span><span class="k">Previsão de pesca</span></div>
+  <div class="b"><span class="s" style="background:${scoreColor(b.score)}">${b.score}</span>
+    <span class="d"><b>Melhor dia: ${cap(wdShort(b.ds))} ${dm(b.ds)} · ${b.lab.txt}</b><span>Janela ${tm(b.best[0]?.t)}–${tm(b.best[0] ? b.best[0].t + 2 * H : null)} · ${esc(b.species.find((x) => !x.defeso)?.name || '')}</span></span></div>
+  <div class="g" style="--n:${days.length}">${days.map((d) => `<i style="height:${Math.max(6, d.score * 0.62)}px;background:${scoreColor(d.score)}" title="${dm(d.ds)}: ${d.score}"></i>`).join('')}</div>
+  <div class="l" style="--n:${days.length}">${days.map((d, i) => `<span>${i === 0 ? 'Hoje' : wdShort(d.ds).slice(0, 3)}</span>`).join('')}</div>
+  <div class="m"><span>Marés ${dm(today.ds)}:</span>${today.ext.map((e) => `<span>${e.type === 'HW' ? '▲' : '▼'} ${tm(e.time)} ${n1(e.h)} m</span>`).join('')}</div>
+  <div class="f"><span>Atualizado ${dt(builtAt)}</span><span>${SITE.name} ↗</span></div>
+</a></body></html>`;
+  await fs.mkdir(path.join(OUT, 'widget', s.id), { recursive: true });
+  await fs.writeFile(path.join(OUT, 'widget', s.id, 'index.html'), html);
+}
 
 // ---------- 7. sitemap, robots, 404 ----------
 const iso = new Date(builtAt).toISOString();

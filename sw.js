@@ -1,10 +1,10 @@
 // Service worker: guarda a app para abrir sem rede; os dados vêm sempre da rede primeiro
 // (a última previsão fica também no localStorage da app).
-const CACHE = 'pesca-v4';
+const CACHE = 'pesca-v5';
 const SHELL = [
   './', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg',
   'js/app.js', 'js/astro.js', 'js/config.js', 'js/data.js', 'js/score.js',
-  'js/sources.js', 'js/consensus.js', 'js/model.js', 'js/spots.js', 'js/home.js',
+  'js/sources.js', 'js/consensus.js', 'js/model.js', 'js/spots.js', 'js/home.js', 'js/rules.js', 'js/species.js',
   'js/ui/icons.js', 'js/ui/charts.js', 'js/ui/format.js',
 ];
 

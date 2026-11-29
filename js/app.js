@@ -1,4 +1,5 @@
-import { SPOTS, MODES, ALIASES, DEFAULT_SPOT, MAX_DATA_AGE_H } from './config.js';
+import { SPOTS, MODES, ALIASES, DEFAULT_SPOT, MAX_DATA_AGE_H, SITE } from './config.js';
+import { MIN_SIZES, PROHIBITED, GENERAL, SRC, AREAS, RULES_CHECKED, spotRules } from './rules.js';
 import { fetchSources, SOURCE_LIST } from './sources.js';
 import { buildModel, bestIndex } from './model.js';
 import { nextPhases } from './astro.js';
@@ -32,10 +33,12 @@ try { Object.keys(localStorage).filter((k) => k.startsWith('src:') || k.startsWi
 
 const TABS = [
   { id: 'resumo', label: 'Resumo', ic: I.fish },
+  { id: 'especies', label: 'Espécies', ic: I.hook },
   { id: 'mare', label: 'Maré & Solunar', ic: I.tide },
   { id: 'vento', label: 'Vento & Chuva', ic: I.wind },
   { id: 'mar', label: 'Ondulação', ic: I.wave },
   { id: 'horas', label: 'Hora a hora', ic: I.clock },
+  { id: 'regras', label: 'Regras', ic: I.scale },
   { id: 'fontes', label: 'Fontes', ic: I.layers },
 ];
 
@@ -221,7 +224,7 @@ function selHour(d) { return state.hour ?? d.best[0]?.t ?? d.hours[0]?.t; }
 function renderTab() {
   const d = state.model.days[state.day];
   const body = $('#tabBody');
-  const f = { resumo: tabResumo, mare: tabMare, vento: tabVento, mar: tabMar, horas: tabHoras, fontes: tabFontes }[state.tab] || tabResumo;
+  const f = { resumo: tabResumo, especies: tabEspecies, mare: tabMare, vento: tabVento, mar: tabMar, horas: tabHoras, regras: tabRegras, fontes: tabFontes }[state.tab] || tabResumo;
   body.innerHTML = f(d);
   bindTab(d);
 }
@@ -379,6 +382,48 @@ function tabHoras(d) {
       <td>${n1(c.hs)} m</td><td>${n0(c.tp)} s</td><td>${n0(c.rain)}%</td><td>${n0(c.press)}</td></tr>`; }).join('')}</tbody></table></div></div>`;
 }
 
+function tabEspecies(d) {
+  const top = d.species.filter((x) => !x.defeso).slice(0, 3).map((x) => x.id);
+  return `<div class="grid2">
+    <div class="stack"><div class="panel">
+      <div class="p-title">${I.hook()} Espécies para este dia <span class="muted">— ordenadas pela nota</span></div>
+      <div class="splist">${d.species.map((sp, k) => `<div class="sp ${sp.defeso ? 'off' : ''}" style="--c:${sp.defeso ? '#5f7891' : scoreColor(sp.score)}">
+        <div class="sp-head"><span class="sp-rank">${k + 1}</span>
+          <div class="sp-name"><b>${sp.name}</b> <i>${sp.sci}</i><span>${sp.defeso ? 'Em defeso — captura proibida' : sp.why.join(' · ') || 'condições médias'}</span></div>
+          <span class="sp-score">${sp.defeso ? '—' : sp.score}</span></div>
+        <div class="fb"><i style="width:${sp.score}%"></i></div>
+        <div class="sp-meta"><span>${I.clock()} ${sp.defeso ? 'Não pescar' : 'Melhor janela <b>' + winTxt(sp.best) + '</b>'}</span><span>${I.scale()} Mínimo <b>${sp.min}</b></span></div>
+        <details ${top.includes(sp.id) ? 'open' : ''}><summary>Técnica e isco</summary><p>${sp.how}</p></details>
+      </div>`).join('')}</div>
+    </div></div>
+    <div class="stack">
+      ${d.restrictions.length ? `<div class="panel"><div class="p-title">${I.alert()} Atenção neste dia</div>${d.restrictions.map((x) => `<div class="warnbox ${x.level === 'ban' ? 'lv3' : x.level === 'boat' ? 'lv2' : 'lv1'}" style="margin-bottom:8px">${I.alert()}<div>${x.text}</div></div>`).join('')}</div>` : ''}
+      <div class="panel"><div class="p-title">${I.info()} Como se calcula</div>
+        <p class="muted small" style="margin:0">Cada espécie tem a sua época, a luz em que come melhor (noite, alvorada ou dia), a maré que prefere, a ondulação ideal e a temperatura da água confortável. A nota cruza isso com os períodos solunares e as condições de cada hora deste dia, e com o tipo de sítio (costa ou estuário). São regras práticas da pesca desportiva, não uma garantia. Espécies em defeso ficam a zero.</p></div>
+    </div></div>`;
+}
+
+function tabRegras(d) {
+  const r = spotRules(state.spot), area = r.area && AREAS[r.area];
+  const lv = (x) => (x.level === 'ban' ? 'lv3' : x.level === 'boat' ? 'lv2' : 'lv1');
+  return `<div class="grid2">
+    <div class="stack">
+      <div class="panel"><div class="p-title">${I.alert()} Neste pesqueiro · ${dml(d.ds)}</div>
+        ${d.restrictions.length ? d.restrictions.map((x) => `<div class="warnbox ${lv(x)}" style="margin-bottom:8px">${I.alert()}<div>${x.text}</div></div>`).join('') : `<div class="warnbox ok" style="margin-bottom:8px">${I.check()}<div>Sem defesos nem restrições especiais conhecidas para este dia. Aplicam-se as regras gerais.</div></div>`}
+        ${area ? `<div class="warnbox lv1">${I.shield()}<div><b>${area.name}</b><br>${area.note || ''}${area.embarcada ? ' Entre 1 de outubro e 30 de maio, a pesca embarcada nesta área só é autorizada de quinta a segunda-feira e feriados (não se aplica à pesca apeada, submarina nem marítimo-turística).' : ''}${r.near ? ' ' + r.near : ''}</div></div>` : ''}
+      </div>
+      <div class="panel"><div class="p-title">${I.scale()} Regras gerais da pesca lúdica</div>
+        <div class="rules">${GENERAL.map(([t, txt, src]) => `<div><b>${t}</b><p>${txt} <a href="${SRC[src]}" target="_blank" rel="noopener">Fonte</a></p></div>`).join('')}</div></div>
+    </div>
+    <div class="stack">
+      <div class="panel"><div class="p-title">${I.scale()} Tamanhos mínimos de captura</div>
+        <div class="tbl-scroll"><table class="tbl"><tbody>${MIN_SIZES.map(([n, sc, v]) => `<tr><td><b>${n}</b> <i class="muted small">${sc}</i></td><td style="text-align:right">${v}</td></tr>`).join('')}</tbody></table></div>
+        <p class="muted small" style="margin:8px 0 0">DGRM, tabela de 26/02/2026 — <a href="${SRC.tamanhos}" target="_blank" rel="noopener">tabela completa</a>.</p></div>
+      <div class="panel"><div class="p-title">${I.x()} Captura e retenção proibidas</div><p class="small" style="margin:0">${PROHIBITED.join(' · ')}. <a href="${SRC.especies}" target="_blank" rel="noopener">Lista completa</a></p></div>
+      <p class="muted small" style="margin:0">Resumo informativo consultado a ${RULES_CHECKED} nas páginas oficiais da DGRM. Não substitui a legislação em vigor: confirme sempre em <a href="${SRC.pagina}" target="_blank" rel="noopener">dgrm.pt</a> e nas placas do local.</p>
+    </div></div>`;
+}
+
 function tabFontes(d) {
   const st = state.model.status;
   const cons = { wind: d.perModel.filter((x) => x.ok) };
@@ -439,6 +484,71 @@ function selectHour(d, t) {
   $$('#tabBody .chart-wrap').forEach((w, k) => { if (scrolls[k] != null) w.scrollLeft = scrolls[k]; });
 }
 
+// ---------- guardar, alertas, partilhar, widget ----------
+const getFavs = () => { try { return JSON.parse(localStorage.getItem('favs')) || []; } catch { return []; } };
+const setFavs = (f) => { try { localStorage.setItem('favs', JSON.stringify(f)); } catch { /* privado */ } };
+const rootUrl = () => new URL('.', document.baseURI).href;
+const escAttr = (t) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+function renderActions() {
+  const el = $('#actions');
+  if (!el) return;
+  const on = getFavs().includes(state.spot);
+  el.innerHTML = `<button class="act ${on ? 'on' : ''}" id="favBtn" aria-pressed="${on}">${I.star()} ${on ? 'Guardado' : 'Guardar'}</button>
+    <button class="act" data-dlg="alertas">${I.bell()} Alertas</button>
+    <button class="act" data-dlg="partilhar">${I.share()} Partilhar</button>
+    <button class="act" data-dlg="widget">${I.code()} No teu site</button>`;
+  $('#favBtn').onclick = () => {
+    const f = getFavs(), i = f.indexOf(state.spot);
+    if (i >= 0) f.splice(i, 1); else f.push(state.spot);
+    setFavs(f); renderActions();
+  };
+  $$('#actions [data-dlg]').forEach((b) => { b.onclick = () => openDialog(b.dataset.dlg); });
+}
+
+const copyBtn = (text, label = 'Copiar') => `<button class="act small" type="button" data-copy="${escAttr(text)}">${label}</button>`;
+
+function openDialog(kind) {
+  const s = spotObj(), root = rootUrl();
+  const page = `${root}${s.id}/`, ics = `${root}cal/${s.id}.ics`, widget = `${root}widget/${s.id}/`;
+  const embed = `<iframe src="${widget}" width="100%" height="330" style="border:0;border-radius:16px;max-width:520px" loading="lazy" title="Previsão de pesca — ${s.name}"></iframe>`;
+  const days = state.model?.days || [];
+  const best = days.length ? days[bestIndex(days)] : null;
+  const msg = `${s.name}: ${best ? `melhor dia para pescar ${wdShort(best.ds).toLowerCase()} ${dm(best.ds)} (${best.score}/100)` : 'previsão de pesca'}`;
+  const body = {
+    alertas: `<h3>${I.bell()} Alertas de pesca — ${s.name}</h3>
+      <p>Assina o calendário deste pesqueiro: os dias <b>bons ou excelentes</b> (nota 65 ou mais) aparecem como eventos à hora da melhor janela, com aviso na véspera à noite. O calendário atualiza-se sozinho com as previsões novas.</p>
+      <div class="dlg-row"><a class="btn" href="${ics.replace(/^https?:/, 'webcal:')}">${I.bell()} iPhone, Mac ou Outlook</a></div>
+      <p class="small"><b>Google Calendar:</b> abre <a href="https://calendar.google.com/calendar/r/settings/addbyurl" target="_blank" rel="noopener">Adicionar a partir de URL</a> e cola este endereço:</p>
+      <div class="dlg-code"><code>${ics}</code>${copyBtn(ics)}</div>
+      ${SITE.telegram ? `<p class="small"><b>Telegram:</b> segue o canal <a href="${SITE.telegram}" target="_blank" rel="noopener">${SITE.telegram.replace('https://', '')}</a> com as melhores oportunidades do país todas as manhãs.</p>` : ''}`,
+    partilhar: `<h3>${I.share()} Partilhar ${s.name}</h3>
+      <p class="small muted">${msg}</p>
+      <div class="dlg-row">
+        <a class="btn" href="https://wa.me/?text=${encodeURIComponent(msg + ' — ' + page)}" target="_blank" rel="noopener">WhatsApp</a>
+        <a class="btn ghost" href="https://t.me/share/url?url=${encodeURIComponent(page)}&text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Telegram</a>
+        <a class="btn ghost" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(page)}" target="_blank" rel="noopener">Facebook</a>
+        ${navigator.share ? '<button class="btn ghost" type="button" id="nativeShare">Mais…</button>' : ''}
+      </div>
+      <div class="dlg-code"><code>${page}</code>${copyBtn(page, 'Copiar link')}</div>`,
+    widget: `<h3>${I.code()} Pôr a previsão no teu site</h3>
+      <p class="small">Para clubes, lojas de pesca e blogs: copia este código para a página. A previsão atualiza-se sozinha 4 vezes por dia.</p>
+      <div class="dlg-code"><code>${escAttr(embed)}</code>${copyBtn(embed, 'Copiar código')}</div>
+      <div class="dlg-preview">${embed}</div>`,
+  }[kind];
+  let dlg = $('#dlg');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlg'; document.body.appendChild(dlg); }
+  dlg.innerHTML = `<form method="dialog" class="dlg-close"><button aria-label="Fechar">${I.x()}</button></form><div class="dlg-body">${body}</div>`;
+  $$('[data-copy]', dlg).forEach((b) => {
+    b.onclick = async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copiado ✓'; } catch { b.textContent = 'Seleciona e copia'; }
+    };
+  });
+  $('#nativeShare', dlg)?.addEventListener('click', () => navigator.share({ title: `${SITE.name} — ${s.name}`, text: msg, url: page }).catch(() => {}));
+  dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };
+  dlg.showModal();
+}
+
 // ---------- controlos ----------
 function initControls() {
   $('#pinIc').innerHTML = I.pin();
@@ -470,6 +580,7 @@ function skeleton() {
 }
 
 initControls();
+renderActions();
 skeleton();
 load();
 setInterval(() => { if (state.model) renderNow(); }, 60e3);

@@ -1,7 +1,7 @@
 // Página inicial: o conteúdo vem já gerado no servidor; aqui só a interação.
 import { SPOTS, ALIASES } from './config.js';
 import { I } from './ui/icons.js';
-import { scoreColor } from './ui/format.js';
+import { scoreColor, wdShort, dm, cap } from './ui/format.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -22,6 +22,27 @@ try {
   const s = SPOTS.find((x) => x.id === last);
   if (s) { const b = $('#continue'); b.href = `${s.id}/`; b.textContent = `Continuar em ${s.name}`; b.hidden = false; }
 } catch { /* sem localStorage */ }
+
+// pesqueiros guardados (estrela na página de cada pesqueiro)
+(async () => {
+  let favs = [];
+  try { favs = JSON.parse(localStorage.getItem('favs')) || []; } catch { /* sem localStorage */ }
+  if (!favs.length) return;
+  try {
+    const idx = await (await fetch('data/index.json', { cache: 'no-cache' })).json();
+    const rows = favs.map((id) => idx.spots.find((s) => s.id === id)).filter(Boolean);
+    if (!rows.length) return;
+    $('#favList').innerHTML = rows.map((s) => {
+      const days = s.days;
+      const bi = days.reduce((b, d, i) => (!d.past && (days[b].past || d.score > days[b].score) ? i : b), 0);
+      const b = days[bi];
+      return `<a class="rrow" href="${s.id}/"><span class="rname">${s.name} <small>${s.region}</small></span>
+        <span class="rcells">${days.map((d) => `<i style="background:${scoreColor(d.score)};opacity:${0.35 + 0.65 * d.score / 100}" title="${cap(wdShort(d.ds))} ${dm(d.ds)}: ${d.score}"></i>`).join('')}</span>
+        <span class="rbest"><b style="color:${scoreColor(b.score)}">${b.score}</b> ${cap(wdShort(b.ds))} ${dm(b.ds)}</span></a>`;
+    }).join('');
+    $('#favs').hidden = false;
+  } catch { /* sem rede */ }
+})();
 
 // pesquisa
 $('#search').oninput = (e) => {

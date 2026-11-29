@@ -34,6 +34,15 @@ GitHub Actions (4×/dia)                      Browser
 | IPMA (dados abertos) | previsão da cidade mais próxima, estado do mar da zona, avisos do distrito | aviso amarelo −15%, laranja/vermelho limita a 30 |
 | Cálculo local | sol, lua, fases, períodos solunares | base da atividade do peixe |
 
+## Espécies, regras, alertas e widget
+
+- **Espécies** ([`js/species.js`](js/species.js)): nota por espécie e por dia para robalo, sargo, dourada, corvina, linguado, choco, lula, cavala/carapau, safio e tainha — época, luz, maré, ondulação e temperatura da água preferidas, com técnica, isco e tamanho mínimo.
+- **Regras** ([`js/rules.js`](js/rules.js)): resumo oficial da DGRM (licença, 10 kg/dia, marcação, zonas proibidas), tamanhos mínimos (tabela de 26/02/2026), defesos (corvina em junho; sargo e safia em fevereiro e bodião de março a maio no PNSACV; juliana de janeiro a abril) e áreas protegidas (pesca embarcada só de quinta a segunda de outubro a maio nos parques; zonas interditas como Arrifana, Cabo Sardão, Ilha do Pessegueiro e Ilhotes do Martinhal). Rever estas regras quando a DGRM publicar novas tabelas.
+- **Guardar**: a estrela guarda pesqueiros no telemóvel; aparecem no topo da página inicial.
+- **Alertas por calendário**: `cal/<id>.ics` — dias com nota ≥ 65 como eventos à hora da melhor janela, com aviso na véspera às 20 h. Funciona em iPhone, Mac, Outlook e Google Calendar, sem servidor.
+- **Canal de Telegram** (opcional): [`scripts/telegram.mjs`](scripts/telegram.mjs) publica todas as manhãs as melhores oportunidades do país. Para ativar: criar um bot com o @BotFather, criar um canal público e pôr o bot como administrador, e acrescentar no GitHub (**Settings → Secrets and variables → Actions**) os segredos `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` (ex.: `@diadepesca`). Depois pôr o link do canal em `SITE.telegram` em `js/config.js`.
+- **Widget**: `widget/<id>/` é um cartão para clubes, lojas e blogs porem no site com um `<iframe>` (o código aparece no botão «No teu site» de cada pesqueiro).
+
 ## Marés: calibração
 
 Para cada pesqueiro, a curva do nível do mar do modelo no próprio ponto é ajustada às tabelas publicadas (24–26 nov 2026, 12 preia-mares e baixa-mares por local): atraso da preia-mar e da baixa-mar, escala e altura acima do zero hidrográfico. Erro máximo medido: **3–8 min e 2–16 cm**. Os valores estão em [`js/spots.js`](js/spots.js). Rias e lagoas interiores (Ria de Aveiro, Barrinha de Mira) ficaram de fora porque a maré lá é muito diferente da costa.
