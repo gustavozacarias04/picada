@@ -1,6 +1,6 @@
 // Service worker: guarda a app para abrir sem rede; os dados vêm sempre da rede primeiro
 // (a última previsão fica também no localStorage da app).
-const CACHE = 'pesca-v2';
+const CACHE = 'pesca-v3';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/icon.svg',
   'js/app.js', 'js/astro.js', 'js/config.js', 'js/data.js', 'js/score.js',
@@ -21,8 +21,9 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return; // APIs: deixa passar
   // rede primeiro, cache como recurso (assim as atualizações no GitHub aparecem logo)
+  // "no-cache" = pergunta sempre ao servidor se mudou (ETag); evita ficar com JS antigo
   e.respondWith(
-    fetch(e.request).then((r) => {
+    fetch(e.request, { cache: 'no-cache' }).then((r) => {
       const copy = r.clone();
       caches.open(CACHE).then((c) => c.put(e.request, copy));
       return r;
