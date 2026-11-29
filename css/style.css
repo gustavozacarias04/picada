@@ -692,3 +692,106 @@ details.tech-home[open] .th-chev .ic { transform: rotate(180deg); }
 .tech-home .regions { grid-template-columns: minmax(0, 1fr); }
 .tech-home .region.card { background: rgba(4,12,21,.45); box-shadow: none; }
 @media (max-width: 900px) { .tech-home-body { grid-template-columns: minmax(0, 1fr); padding: 14px; } .tech-home .map-card { position: static; } }
+
+/* ===== tipografia: uma escala só =====
+   13 px é o mínimo para qualquer texto; rótulos em letra normal (sem MAIÚSCULAS espaçadas);
+   números importantes grandes; texto secundário com mais contraste. */
+:root {
+  --fs-xs: .8125rem;   /* 13 */
+  --fs-sm: .875rem;    /* 14 */
+  --fs-md: 1rem;       /* 16 */
+  --fs-lg: 1.125rem;   /* 18 */
+  --fs-xl: 1.375rem;   /* 22 */
+  --muted: #9db3c8;
+}
+body { font-size: 16px; line-height: 1.5; }
+h1, h2, h3, .ans-day, .h1-name { line-height: 1.15; text-wrap: balance; }
+h2, .sec-head h2 { font-size: 1.2rem; letter-spacing: -.3px; }
+.small, p.small { font-size: var(--fs-sm); }
+
+/* rótulos: discretos mas legíveis */
+.eyebrow, .p-title, .kv .k, .t-k, .ah-k, .af-k, .nl-k, .pk-h, .best-is, .tbl th, .tag, .day .lb, .rhead {
+  text-transform: none; letter-spacing: 0;
+}
+.p-title, .kv .k, .t-k, .pk-h, .tbl th { font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
+.eyebrow { font-size: var(--fs-sm); font-weight: 700; }
+.ah-k, .af-k { font-size: var(--fs-sm); font-weight: 700; }
+.nl-k { font-size: var(--fs-sm); font-weight: 800; }
+.best-is { font-size: var(--fs-sm); font-weight: 700; }
+.tag { font-size: .75rem; font-weight: 700; padding: 2px 8px; }
+.rhead { font-size: .75rem; }
+
+/* cabeçalho do pesqueiro */
+.h1-name { font-size: clamp(1.75rem, 5vw, 2.5rem); letter-spacing: -.9px; }
+.h1-sub, .mb-q { font-size: var(--fs-sm); }
+.mb-hint { font-size: var(--fs-sm); }
+.seg button { font-size: var(--fs-sm); }
+.seg.small button { font-size: var(--fs-xs); }
+
+/* faixa dos dias */
+.day .wd { font-size: var(--fs-md); }
+.day .dt { font-size: var(--fs-xs); }
+.day .sc { font-size: 1.65rem; letter-spacing: -.5px; }
+.day .lb { font-size: var(--fs-xs); font-weight: 700; }
+
+/* cartão do essencial */
+.ans-day { font-size: clamp(1.45rem, 4vw, 2rem); letter-spacing: -.6px; }
+.badge-lab { font-size: var(--fs-sm); }
+.badge-lab span { font-size: var(--fs-xs); }
+.ah-v b { font-size: clamp(1.4rem, 4vw, 1.75rem); letter-spacing: -.5px; }
+.ah-v .muted { font-size: var(--fs-sm); }
+.t-v { font-size: 1.0625rem; letter-spacing: -.2px; }
+.t-v2 { font-size: var(--fs-sm); }
+.t-s { font-size: var(--fs-sm); }
+.fchip { font-size: var(--fs-sm); }
+.fchip b { font-size: var(--fs-xs); }
+.answer .reasons li { font-size: .9375rem; }
+.conf { font-size: var(--fs-xs); }
+.nowline { font-size: var(--fs-sm); }
+.best-go { font-size: var(--fs-sm); }
+.ring span { font-size: var(--fs-xs); }
+@media (max-width: 640px) {
+  /* a nota volta a ver-se no telemóvel, mais pequena */
+  .answer .ring { display: grid; width: 78px; height: 78px; }
+  .answer .ring > div { width: 63px; height: 63px; }
+  .answer .ring b { font-size: 1.65rem; }
+  .answer .ring span { display: none; }
+  .ans-main { gap: 14px; }
+  .ans-day { font-size: 1.4rem; margin-bottom: 6px; }
+}
+
+/* zona técnica e painéis */
+.th-txt b { font-size: var(--fs-lg); }
+.th-txt small { font-size: var(--fs-sm); }
+.tech-day { font-size: var(--fs-md); }
+.tab, .detail .tab { font-size: var(--fs-sm); }
+.legend, .src small, .sp-name span, .sp-meta, .factor, .rules p { font-size: var(--fs-xs); }
+.kv .v { font-size: var(--fs-md); }
+.tbl { font-size: var(--fs-sm); }
+.hd-top b { font-size: var(--fs-lg); }
+.warnbox { font-size: var(--fs-sm); line-height: 1.45; }
+details.more > summary, .about summary { font-size: var(--fs-md); }
+
+/* página inicial */
+.home-hero h1 { font-size: clamp(2rem, 5.5vw, 3.1rem); letter-spacing: -1.2px; }
+.home-hero .lead { font-size: var(--fs-lg); }
+.hero-upd { font-size: var(--fs-xs); }
+.o-score { font-size: 1.3rem; }
+.o-main b, .o-when b { font-size: var(--fs-md); }
+.o-main small, .o-when small { font-size: var(--fs-xs); }
+.rname { font-size: var(--fs-sm); }
+.rbest { font-size: var(--fs-xs); }
+.pk-item small { font-size: var(--fs-xs); }
+footer { font-size: var(--fs-xs); line-height: 1.6; }
+.updated, .crumbs { font-size: var(--fs-xs); }
+.tile .t-k { text-transform: none; letter-spacing: 0; font-size: var(--fs-xs); }
+.ans-when .badge-lab span { display: none; }   /* o número já está no anel */
+@media (max-width: 640px) {
+  .answer .ans-main { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .ah-v b { font-size: 1.3rem; }
+  .ah-v { gap: 2px 8px; }
+}
+.day .wd { font-size: .9375rem; }
+.day .star { top: 4px; right: 4px; }
+.day .star .ic { width: 13px; height: 13px; }
+.day { padding-top: 13px; }
