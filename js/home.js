@@ -45,7 +45,7 @@ try {
 })();
 
 // pesquisa
-$('#search').oninput = (e) => {
+if ($('#search')) $('#search').oninput = (e) => {
   const t = e.target.value.trim().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   $$('.rrow').forEach((r) => { r.hidden = !!t && !r.dataset.name.normalize('NFD').replace(/[̀-ͯ]/g, '').includes(t); });
   $$('.region').forEach((s) => { s.hidden = !s.querySelector('.rrow:not([hidden])'); });

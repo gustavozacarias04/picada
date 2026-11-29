@@ -1,5 +1,5 @@
 // Configuração geral. Os pesqueiros e a calibração das marés estão em spots.js.
-export { SPOTS, REGIONS, ALIASES, DEFAULT_SPOT } from './spots.js';
+export { SPOTS, REGIONS, ALIASES, DEFAULT_SPOT, TIDE_ACC } from './spots.js';
 
 export const SITE = {
   name: 'Dia de Pesca',
@@ -8,6 +8,13 @@ export const SITE = {
   url: 'https://gustavozacarias04.github.io/pesca-setubal/',
   // canal público de Telegram (ex.: 'https://t.me/diadepesca'); vazio = escondido
   telegram: '',
+  // registo de capturas (Supabase): URL do projeto e chave pública "anon".
+  // A chave anon é pública por natureza (fica no browser); a segurança está nas regras RLS
+  // de supabase/schema.sql. Vazio = funcionalidade escondida.
+  supabase: { url: '', anonKey: '' },
+  // app Android (Trusted Web Activity): nome do pacote e impressão digital SHA-256 do
+  // certificado de assinatura, para gerar .well-known/assetlinks.json. Só funciona com domínio próprio.
+  android: { package: '', sha256: '' },
 };
 
 export const MODES = {

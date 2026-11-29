@@ -26,6 +26,13 @@ export function buildTide(marine, cal) {
     const extra = ((hi ? cal.hwExtra : cal.lwExtra) ?? 0) * 60e3;
     ext.push({ time: pts[i][0] + off * step + extra, h, type: hi ? 'HW' : 'LW' });
   }
+  // atraso extra que depende da amplitude (rias e estuários): min por metro acima/abaixo de 2,5 m
+  // de amplitude no modelo (antes da escala), medida contra o extremo anterior
+  if (cal.hwSlope || cal.lwSlope) {
+    const sc = cal.scale ?? 1;
+    const amp = ext.map((e, i) => { const o = ext[i - 1] ?? ext[i + 1]; return o ? Math.abs(e.h - o.h) / sc : 2.5; });
+    ext.forEach((e, i) => { e.time += ((e.type === 'HW' ? cal.hwSlope : cal.lwSlope) || 0) * (amp[i] - 2.5) * 60e3; });
+  }
   const start = pts[0]?.[0] ?? 0, end = pts[pts.length - 1]?.[0] ?? 0;
   const at = (ms) => {
     if (ms <= start) return pts[0][1];

@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # para guardar o histórico de previsões no ramo "historico"
   pages: write
   id-token: write
 
@@ -40,6 +40,25 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node scripts/telegram.mjs
+      # uma vez por dia, guarda a previsão do consenso para mais tarde medir quanto acertou
+      - name: Guardar histórico de previsões
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          H=$(date -u +%H)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$H" -gt 7 ]; then echo "só na execução da manhã"; exit 0; fi
+          D=$(date -u +%Y-%m-%d)
+          mkdir -p /tmp/hist && cd /tmp/hist
+          git init -q
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin historico; then git checkout -q -b historico FETCH_HEAD; else git checkout -q --orphan historico; fi
+          mkdir -p previsoes
+          gzip -c "$GITHUB_WORKSPACE/_site/data/snapshot.json" > "previsoes/$D.json.gz"
+          git add previsoes
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Previsões de $D" || exit 0
+          git push -q origin historico
 
   deploy:
     needs: build

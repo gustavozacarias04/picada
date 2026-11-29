@@ -7,7 +7,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SPOTS, REGIONS, SITE, MODES, DAYS } from '../js/config.js';
+import { SPOTS, REGIONS, SITE, MODES, DAYS, TIDE_ACC } from '../js/config.js';
+import { verify, SAMPLE } from './verify.mjs';
 import { fetchSources, clearMemo, configureFetch } from '../js/sources.js';
 import { buildModel, bestIndex } from '../js/model.js';
 import { tm, wdShort, wdLong, dm, dml, dt, n0, n1, label, scoreColor, cap, confLabel } from '../js/ui/format.js';
@@ -24,7 +25,7 @@ const slug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().rep
 // ---------- 1. ficheiros estáticos ----------
 await fs.rm(OUT, { recursive: true, force: true });
 await fs.mkdir(path.join(OUT, 'data'), { recursive: true });
-for (const f of ['css', 'js', 'icons', 'manifest.webmanifest', 'sw.js', '.nojekyll']) {
+for (const f of ['css', 'js', 'icons', 'manifest.webmanifest', 'sw.js', '.nojekyll', 'offline.html']) {
   await fs.cp(path.join(ROOT, f), path.join(OUT, f), { recursive: true });
 }
 
@@ -125,7 +126,7 @@ function layout({ base, title, desc, canonical, body, jsonld, spotId = '', home 
   <footer>
     Dados: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) com modelos ECMWF, Météo-France, DWD, Met Office, NOAA, ECCC e JMA ·
     <a href="https://www.ipma.pt/" target="_blank" rel="noopener">IPMA</a> (dados abertos) · Sol e lua calculados no dispositivo.<br>
-    Previsões indicativas para pesca desportiva — não servem para navegação.
+    <a href="precisao/">Quanto acertamos</a> · Previsões indicativas para pesca desportiva — não servem para navegação.
   </footer>
   <div class="tip" id="tip" role="tooltip" hidden></div>
   ${spotId ? `<script>window.__SPOT=${JSON.stringify(spotId)}</script>` : ''}
@@ -182,7 +183,7 @@ for (const s of spots) {
     <section class="detail" id="detail" aria-label="Detalhe do dia"></section>
     <section class="card seo" aria-label="Resumo — ${esc(s.name)}">
       <h2>Tábua de marés — ${esc(s.name)}</h2>
-      <p class="muted">Horas locais de Portugal continental, alturas acima do zero hidrográfico. Referência: ${esc(s.tide.ref)}. Atualizado ${dt(builtAt)}.</p>
+      <p class="muted">Horas locais de Portugal continental, alturas acima do zero hidrográfico. Precisão medida neste local: ±${n0(s.tideAcc.meanMin)} min e ±${s.tideAcc.meanCm} cm (<a href="precisao/">como medimos</a>). Atualizado ${dt(builtAt)}.</p>
       ${tideRows ? `<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Dia</th><th>1.ª maré</th><th>2.ª maré</th><th>3.ª maré</th><th>4.ª maré</th><th>Coef.</th></tr></thead><tbody>${tideRows}</tbody></table></div>` : '<p>Previsão temporariamente indisponível.</p>'}
       <h2>Melhores dias para pescar — ${esc(s.name)}</h2>
       ${best ? `<p>Nos próximos ${days.length} dias, o melhor dia para pescar neste pesqueiro é <b>${wdLong(best.ds).toLowerCase()}, ${dml(best.ds)}</b>, com nota <b>${best.score}/100</b> (${best.lab.txt.toLowerCase()}) e melhor janela entre as ${tm(best.best[0]?.t)} e as ${tm(best.best[0] ? best.best[0].t + 2 * H : null)}. A nota junta marés, períodos solunares, fase da lua, vento, ondulação e chuva de 7 modelos meteorológicos, 5 modelos de ondulação e do IPMA.</p>
@@ -373,11 +374,105 @@ for (const s of spots) {
   await fs.writeFile(path.join(OUT, 'widget', s.id, 'index.html'), html);
 }
 
+// ---------- 6d. precisão (verificação), instantâneo diário e app Android ----------
+let ver = null;
+try { ver = await verify(SPOTS.filter((s) => SAMPLE.includes(s.id))); } catch (e) { console.warn('! verificação:', e.message); }
+
+// capturas da comunidade (se o Supabase estiver configurado)
+let capStats = null;
+if (SITE.supabase?.url && SITE.supabase?.anonKey) {
+  try {
+    const since = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+    const r = await fetch(`${SITE.supabase.url}/rest/v1/capturas?select=pesqueiro,quantidade,nota_prevista,especie&data=gte.${since}&limit=10000`, { headers: { apikey: SITE.supabase.anonKey, Authorization: `Bearer ${SITE.supabase.anonKey}` } });
+    if (r.ok) {
+      const rows = await r.json();
+      const bands = [[0, 35], [35, 50], [50, 65], [65, 80], [80, 101]].map(([a, b]) => {
+        const q = rows.filter((x) => x.nota_prevista != null && x.nota_prevista >= a && x.nota_prevista < b);
+        return { a, b, n: q.length, ok: q.filter((x) => x.quantidade > 0).length };
+      });
+      capStats = { n: rows.length, spots: new Set(rows.map((x) => x.pesqueiro)).size, bands };
+    }
+  } catch (e) { console.warn('! capturas:', e.message); }
+}
+
+// instantâneo compacto do consenso (guardado no ramo "historico" pela Action) para, com o tempo,
+// medir o nosso próprio consenso contra o que aconteceu
+const snap = { builtAt, spots: {} };
+for (const s of spots) {
+  const m = results.get(s.id)?.model;
+  if (!m) continue;
+  snap.spots[s.id] = m.days.map((d) => ({
+    ds: d.ds, score: d.score, conf: Math.round(d.conf.c * 100),
+    wind: d.hours.map((h) => Math.round(h.c.wind ?? -1)), gust: d.hours.map((h) => Math.round(h.c.gust ?? -1)),
+    hs: d.hours.map((h) => (h.c.hs == null ? -1 : Math.round(h.c.hs * 10) / 10)), rain: d.hours.map((h) => Math.round(h.c.rain ?? -1)),
+    sp: d.species.slice(0, 3).map((x) => [x.id, x.score]),
+  }));
+}
+await fs.writeFile(path.join(OUT, 'data', 'snapshot.json'), JSON.stringify(snap));
+
+if (SITE.android?.package && SITE.android?.sha256) {
+  await fs.mkdir(path.join(OUT, '.well-known'), { recursive: true });
+  await fs.writeFile(path.join(OUT, '.well-known', 'assetlinks.json'), JSON.stringify([{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: { namespace: 'android_app', package_name: SITE.android.package, sha256_cert_fingerprints: [SITE.android.sha256] },
+  }], null, 2));
+}
+
+const n2 = (x) => (x == null ? '—' : x.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const pctf = (x) => (x == null ? '—' : Math.round(x * 100) + '%');
+const bar = (v, max, color) => `<i style="width:${Math.max(2, Math.min(100, (v / max) * 100))}%;background:${color}"></i>`;
+const leadName = (l) => (l === 1 ? 'amanhã' : `daqui a ${l} dias`);
+const accRows = [...spots].map((s) => `<tr><td><a href="${s.id}/">${esc(s.name)}</a></td><td>${esc(s.region)}</td><td>±${n0(s.tideAcc.meanMin)} min</td><td>${s.tideAcc.p90Min} min</td><td>±${s.tideAcc.meanCm} cm</td><td>${s.tideAcc.p90Cm} cm</td></tr>`).join('');
+const L1 = ver?.leads[0], L3 = ver?.leads[1], L5 = ver?.leads[2];
+const precBody = `<main>
+  <div class="page-head"><nav class="crumbs"><a href="./">Início</a> <span>›</span> <span>Precisão</span></nav>
+    <h1>Quanto acertamos</h1></div>
+  <section class="card seo">
+    <p>Uma previsão só vale alguma coisa se acertar. Aqui medimos, com números, o erro das marés e das previsões de vento, ondas e chuva que usamos — e comparamos com a alternativa mais simples: assumir que amanhã vai estar igual a hoje. Atualizado ${dt(builtAt)}.</p>
+    <div class="acc-hero">
+      <div class="tile"><div class="t-k">${'Marés'}</div><div class="t-v">±${n1(TIDE_ACC.meanMin)} min</div><div class="t-s">±${n0(TIDE_ACC.meanCm)} cm · 90% dentro de ${Math.round(TIDE_ACC.p90Min)} min</div></div>
+      ${L3 ? `<div class="tile"><div class="t-k">Vento a 3 dias</div><div class="t-v">±${n1(L3.wind.mae)} km/h</div><div class="t-s">${pctf(L3.wind.within5)} das horas dentro de 5 km/h</div></div>
+      <div class="tile"><div class="t-k">Ondas a 3 dias</div><div class="t-v">±${n2(L3.waves.mae)} m</div><div class="t-s">${pctf(L3.waves.within03)} das horas dentro de 30 cm</div></div>
+      <div class="tile"><div class="t-k">Chuva a 3 dias</div><div class="t-v">${pctf(L3.rain.acc)}</div><div class="t-s">dias com/sem chuva acertados</div></div>` : ''}
+    </div>
+  </section>
+  ${ver ? `<section class="card seo"><h2>Vento, ondas e chuva — últimos ${ver.days} dias</h2>
+    <p class="muted small">${ver.spots} pesqueiros de amostra, de Viana do Castelo a Faro. Compara o que o modelo previu com 1, 3 e 5 dias de antecedência com o que o mesmo modelo registou no próprio dia (a análise, o melhor estado conhecido), hora a hora. A barra cinzenta é "repetir hoje".</p>
+    <div class="grid2" style="margin-top:12px">
+      <div class="panel"><div class="p-title">Vento — erro médio (km/h)</div><div class="accbars">${ver.leads.map((l) => `<div class="accbar"><b>${leadName(l.lead)}</b><div class="two"><div>${bar(l.wind.mae, 10, 'var(--accent)')}<span>${n1(l.wind.mae)}</span></div><div>${bar(l.wind.persMae, 10, '#4a6278')}<span>${n1(l.wind.persMae)}</span></div></div></div>`).join('')}</div>
+        <p class="small muted">Vento forte (&gt;25 km/h): a previsão a 1 dia apanhou ${pctf(L1.wind.pod)} dos episódios (${L1.wind.events} horas), com ${pctf(L1.wind.far)} de falsos alarmes; a 3 dias ${pctf(L3.wind.pod)} e ${pctf(L3.wind.far)}; a 5 dias ${pctf(L5.wind.pod)} e ${pctf(L5.wind.far)}.</p></div>
+      <div class="panel"><div class="p-title">Ondas — erro médio (m)</div><div class="accbars">${ver.leads.map((l) => `<div class="accbar"><b>${leadName(l.lead)}</b><div class="two"><div>${bar(l.waves.mae, 1.5, '#6fd0ff')}<span>${n2(l.waves.mae)}</span></div><div>${bar(l.waves.persMae, 1.5, '#4a6278')}<span>${n2(l.waves.persMae)}</span></div></div></div>`).join('')}</div>
+        <div class="p-title" style="margin-top:14px">Chuva — dias acertados</div><div class="accbars">${ver.leads.map((l) => `<div class="accbar"><b>${leadName(l.lead)}</b><div class="two"><div>${bar(l.rain.acc, 1, '#4fa8e8')}<span>${pctf(l.rain.acc)}</span></div><div>${bar(l.rain.persAcc, 1, '#4a6278')}<span>${pctf(l.rain.persAcc)}</span></div></div></div>`).join('')}</div></div>
+    </div>
+    <p class="small muted">Limitação honesta: a referência é a análise do modelo, não medições de boias ou estações, por isso estes erros são algo otimistas. A nota usa a mediana de 7 modelos, que costuma errar menos do que um modelo sozinho. Desde ${dm(builtAt)} guardamos cada previsão do nosso consenso para medir também esse ganho.</p>
+  </section>` : ''}
+  <section class="card seo"><h2>Marés — erro por pesqueiro</h2>
+    <p class="muted small">Calibração com todo o mês de novembro de 2026 (cerca de 116 preia-mares e baixa-mares por local) contra as tabelas publicadas, medida em validação cruzada: ajustamos com 25 dias e testamos nos 5 dias que ficaram de fora, repetindo para o mês inteiro. Os erros maiores estão nas rias e estuários, onde o atraso da maré muda com a amplitude.</p>
+    <div class="tbl-scroll"><table class="tbl"><thead><tr><th>Pesqueiro</th><th>Região</th><th>Hora (média)</th><th>Hora (90%)</th><th>Altura (média)</th><th>Altura (90%)</th></tr></thead><tbody>${accRows}</tbody></table></div>
+  </section>
+  <section class="card seo"><h2>Capturas reais</h2>
+    ${capStats && capStats.n ? `<p>${capStats.n} saídas registadas em ${capStats.spots} pesqueiros nos últimos 90 dias. Percentagem de saídas com peixe por nota prevista:</p>
+      <div class="accbars">${capStats.bands.map((b) => `<div class="accbar"><b>${b.a}–${Math.min(100, b.b - 1)}</b><div class="two"><div>${bar(b.n ? b.ok / b.n : 0, 1, scoreColor(b.a + 5))}<span>${b.n ? pctf(b.ok / b.n) : '—'} · ${b.n}</span></div></div></div>`).join('')}</div>
+      <p class="small muted">Se a nota funciona, as barras sobem da esquerda para a direita. Com mais registos, os pesos da nota passam a ser afinados por estes dados.</p>`
+      : '<p>Ainda sem registos suficientes. Cada saída registada — com ou sem peixe — ajuda a medir se a nota acerta. O registo abre no botão «Registar captura» da página de cada pesqueiro.</p>'}
+  </section>
+  ${ABOUT}
+</main>`;
+await fs.mkdir(path.join(OUT, 'precisao'), { recursive: true });
+await fs.writeFile(path.join(OUT, 'precisao', 'index.html'), layout({
+  base: '../', home: true,
+  title: `Quanto acertamos — precisão das previsões | ${SITE.name}`,
+  desc: `Erro medido das marés (±${n1(TIDE_ACC.meanMin)} min) e das previsões de vento, ondas e chuva nos últimos 30 dias, comparado com "repetir hoje".`,
+  canonical: `${SITE.url}precisao/`, body: precBody,
+  jsonld: { '@context': 'https://schema.org', '@type': 'WebPage', name: 'Quanto acertamos', url: `${SITE.url}precisao/`, inLanguage: 'pt-PT' },
+}));
+
 // ---------- 7. sitemap, robots, 404 ----------
 const iso = new Date(builtAt).toISOString();
 await fs.writeFile(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 <url><loc>${SITE.url}</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>
+<url><loc>${SITE.url}precisao/</loc><lastmod>${iso}</lastmod><changefreq>daily</changefreq><priority>0.5</priority></url>
 ${spots.map((s) => `<url><loc>${SITE.url}${s.id}/</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>0.8</priority></url>`).join('\n')}
 </urlset>
 `);

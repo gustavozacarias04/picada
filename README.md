@@ -45,7 +45,9 @@ GitHub Actions (4×/dia)                      Browser
 
 ## Marés: calibração
 
-Para cada pesqueiro, a curva do nível do mar do modelo no próprio ponto é ajustada às tabelas publicadas (24–26 nov 2026, 12 preia-mares e baixa-mares por local): atraso da preia-mar e da baixa-mar, escala e altura acima do zero hidrográfico. Erro máximo medido: **3–8 min e 2–16 cm**. Os valores estão em [`js/spots.js`](js/spots.js). Rias e lagoas interiores (Ria de Aveiro, Barrinha de Mira) ficaram de fora porque a maré lá é muito diferente da costa.
+Para cada pesqueiro, a curva do nível do mar do modelo no próprio ponto é ajustada a **todo o mês de novembro de 2026** das tabelas publicadas (cerca de 116 preia-mares e baixa-mares por local): atraso da preia-mar e da baixa-mar, escala e altura acima do zero hidrográfico. Nas rias e estuários onde ajuda (Setúbal, Comporta, Nazaré, Foz do Arelho, Esposende) o atraso também depende da amplitude da maré (`hwSlope`/`lwSlope`).
+
+Erro medido em **validação cruzada** (ajustar com 25 dias, testar nos 5 que ficaram de fora, para o mês inteiro; 6725 extremos): **média 4,3 min e 9,9 cm; 90% abaixo de 9 min e 20 cm.** O erro de cada pesqueiro está em [`js/spots.js`](js/spots.js) e na página `/precisao/`. Rias e lagoas interiores (Ria de Aveiro, Barrinha de Mira) ficaram de fora porque a maré lá é muito diferente da costa.
 
 ## Nota da pesca
 
@@ -54,6 +56,26 @@ Para cada pesqueiro, a curva do nível do mar do modelo no próprio ponto é aju
 Pesos em [`js/score.js`](js/score.js) e [`js/model.js`](js/model.js).
 
 > ⚠️ Previsões indicativas para pesca desportiva. **Não servem para navegação.** Confirme sempre os avisos do IPMA e as tabelas oficiais do Instituto Hidrográfico.
+
+## Precisão (`/precisao/`)
+
+Cada construção mede, para 12 pesqueiros de amostra, o erro das previsões de vento, ondas e chuva a 1, 3 e 5 dias nos últimos 30 dias ([`scripts/verify.mjs`](scripts/verify.mjs), Open-Meteo Previous Runs API) e compara com "repetir hoje". A referência é a análise do modelo (não boias), por isso os números são algo otimistas — a página diz isso. A página mostra também o erro das marés de cada pesqueiro.
+
+Todas as manhãs a Action guarda a previsão do nosso consenso (`data/snapshot.json`, ~25 KB comprimido) no ramo **`historico`** (`previsoes/AAAA-MM-DD.json.gz`). Com algumas semanas de histórico dá para medir também quanto o consenso de 7 modelos acerta mais do que um modelo sozinho.
+
+## Registo de capturas (opcional, Supabase)
+
+Botão «Registar captura» e separador «Capturas» em cada pesqueiro: dia, hora, modalidade, espécie, quantidade, tamanho, isco — e saídas **sem peixe**, que são as que mostram quando a nota falha. Sem contas nem texto livre (nada para moderar). A página `/precisao/` passa a mostrar a % de saídas com peixe por nota prevista.
+
+Para ativar (gratuito):
+1. Criar conta e projeto em [supabase.com](https://supabase.com) (região Europa).
+2. **SQL Editor → New query**, colar [`supabase/schema.sql`](supabase/schema.sql) e correr.
+3. **Project Settings → API**: copiar o *Project URL* e a chave *anon public* para `SITE.supabase` em [`js/config.js`](js/config.js). A chave anon é pública por natureza; a segurança está nas regras do `schema.sql` (só inserir e ler registos visíveis; datas, tamanhos e campos validados no servidor; limite de 300 registos por hora).
+4. Para esconder um registo falso: no **Table Editor**, pôr `oculto = true`.
+
+## App na Google Play
+
+Ver [`PLAY_STORE.md`](PLAY_STORE.md). O site já cumpre os requisitos de app instalável (manifesto com ícones *maskable*, atalhos, página offline, service worker).
 
 ## Construir localmente
 

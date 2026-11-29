@@ -1,5 +1,7 @@
 import { SPOTS, MODES, ALIASES, DEFAULT_SPOT, MAX_DATA_AGE_H, SITE } from './config.js';
 import { MIN_SIZES, PROHIBITED, GENERAL, SRC, AREAS, RULES_CHECKED, spotRules } from './rules.js';
+import { catchesEnabled, submitCatch, fetchCatches, summarize, BAITS } from './catches.js';
+import { SPECIES } from './species.js';
 import { fetchSources, SOURCE_LIST } from './sources.js';
 import { buildModel, bestIndex } from './model.js';
 import { nextPhases } from './astro.js';
@@ -38,6 +40,7 @@ const TABS = [
   { id: 'vento', label: 'Vento & Chuva', ic: I.wind },
   { id: 'mar', label: 'Ondulação', ic: I.wave },
   { id: 'horas', label: 'Hora a hora', ic: I.clock },
+  ...(catchesEnabled() ? [{ id: 'capturas', label: 'Capturas', ic: I.fish }] : []),
   { id: 'regras', label: 'Regras', ic: I.scale },
   { id: 'fontes', label: 'Fontes', ic: I.layers },
 ];
@@ -224,7 +227,7 @@ function selHour(d) { return state.hour ?? d.best[0]?.t ?? d.hours[0]?.t; }
 function renderTab() {
   const d = state.model.days[state.day];
   const body = $('#tabBody');
-  const f = { resumo: tabResumo, especies: tabEspecies, mare: tabMare, vento: tabVento, mar: tabMar, horas: tabHoras, regras: tabRegras, fontes: tabFontes }[state.tab] || tabResumo;
+  const f = { resumo: tabResumo, especies: tabEspecies, mare: tabMare, vento: tabVento, mar: tabMar, horas: tabHoras, regras: tabRegras, capturas: tabCapturas, fontes: tabFontes }[state.tab] || tabResumo;
   body.innerHTML = f(d);
   bindTab(d);
 }
@@ -318,6 +321,7 @@ function tabMare(d) {
     <div class="stack">
       <div class="panel"><div class="p-title">${I.tide()} Marés · ${state.model.spot.tide.ref}</div>
         <div class="list">${d.ext.map((e) => `<div class="li"><span class="l"><span class="tag ${e.type}">${e.type === 'HW' ? 'Preia-mar' : 'Baixa-mar'}</span><b>${tm(e.time)}</b></span><span>${n1(e.h)} m</span></div>`).join('')}
+        ${spotObj().tideAcc ? `<div class="li"><span class="l muted">Precisão medida</span><span class="muted">±${n0(spotObj().tideAcc.meanMin)} min · ±${n0(spotObj().tideAcc.meanCm)} cm <a href="precisao/">ver</a></span></div>` : ''}
         <div class="li"><span class="l muted">Coeficiente estimado</span><b>${d.co?.coef ?? '—'} <span class="muted" style="font-weight:500">· ${n1(d.co?.range)} m</span></b></div></div></div>
       <div class="panel"><div class="p-title">${I.clock()} Períodos solunares</div>
         <div class="list">${d.periods.map((p) => `<div class="li ${p.kind} ${p.boost ? 'boost' : ''}"><span class="l">${p.kind === 'major' ? 'Maior' : 'Menor'} · ${p.label}</span><b>${tm(p.start)}–${tm(p.end)}</b></div>`).join('') || '<span class="muted">—</span>'}</div></div>
@@ -424,6 +428,103 @@ function tabRegras(d) {
     </div></div>`;
 }
 
+function tabCapturas() {
+  setTimeout(loadCatches, 0);
+  return `<div class="grid2">
+    <div class="stack"><div class="panel">
+      <div class="p-title">${I.fish()} Capturas registadas aqui <span class="muted">— últimos 30 dias</span></div>
+      <div id="capList"><div class="skeleton" style="height:120px"></div></div>
+    </div></div>
+    <div class="stack">
+      <div class="panel"><div class="p-title">${I.layers()} Resumo</div><div id="capSum" class="muted small">A carregar…</div></div>
+      <div class="panel"><div class="p-title">${I.info()} Porque registar</div>
+        <p class="small muted" style="margin:0">Cada saída registada — <b>também as sem peixe</b> — mostra se a nota prevista acertou. Com dados suficientes, a nota passa a ser afinada com capturas reais de cada pesqueiro. Não é preciso conta e não guardamos dados pessoais.</p>
+        <div class="dlg-row"><button class="btn" type="button" id="capOpen">${I.hook()} Registar captura</button></div></div>
+    </div></div>`;
+}
+
+async function loadCatches() {
+  const list = $('#capList'), sum = $('#capSum');
+  if (!list) return;
+  $('#capOpen')?.addEventListener('click', openCatchDialog);
+  try {
+    const rows = await fetchCatches(state.spot, 30);
+    if (!rows.length) { list.innerHTML = '<p class="muted">Ainda ninguém registou capturas neste pesqueiro. Sê o primeiro!</p>'; sum.textContent = '—'; return; }
+    list.innerHTML = `<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Dia</th><th>Hora</th><th>Espécie</th><th>Qtd.</th><th>Maior</th><th>Isco</th><th>Nota prevista</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td>${r.data.slice(8, 10)}/${r.data.slice(5, 7)}</td><td>${String(r.hora).padStart(2, '0')}h</td><td>${r.quantidade ? r.especie : '<span class="muted">sem peixe</span>'}</td><td>${r.quantidade}</td><td>${r.maior_cm ? r.maior_cm + ' cm' : '—'}</td><td>${r.isco || '—'}</td><td>${r.nota_prevista != null ? `<span class="sc-badge" style="background:${scoreColor(r.nota_prevista)}">${r.nota_prevista}</span>` : '—'}</td></tr>`).join('')}
+    </tbody></table></div>`;
+    const s = summarize(rows);
+    sum.innerHTML = `<div class="kv">
+      <div><div class="k">Saídas</div><div class="v">${s.n}</div></div>
+      <div><div class="k">Com peixe</div><div class="v">${pct(s.success)}</div></div>
+      <div><div class="k">Nota média c/ peixe</div><div class="v">${n0(s.scoreWith)}</div></div>
+      <div><div class="k">Nota média s/ peixe</div><div class="v">${n0(s.scoreWithout)}</div></div></div>
+      ${s.species.length ? `<p class="small" style="margin:10px 0 0">Mais apanhadas: ${s.species.map(([k, v]) => `<b>${k}</b> (${v})`).join(' · ')}</p>` : ''}`;
+  } catch (e) {
+    list.innerHTML = `<p class="muted">Não foi possível carregar as capturas (${e.message}).</p>`;
+    sum.textContent = '—';
+  }
+}
+
+function openCatchDialog() {
+  const s = spotObj(), m = state.model;
+  const today = new Date(), iso = (d) => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const minD = new Date(today - 7 * 864e5);
+  let dlg = $('#dlg');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlg'; document.body.appendChild(dlg); }
+  dlg.innerHTML = `<form method="dialog" class="dlg-close"><button aria-label="Fechar">${I.x()}</button></form>
+  <form class="dlg-body capform" id="capForm">
+    <h3>${I.hook()} Registar captura — ${s.name}</h3>
+    <p class="small muted">Regista também as saídas sem peixe: são essas que mostram quando a previsão falha.</p>
+    <div class="fgrid">
+      <label>Dia<input type="date" name="data" required value="${iso(today)}" min="${iso(minD)}" max="${iso(today)}"></label>
+      <label>Hora<select name="hora">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === today.getHours() ? 'selected' : ''}>${String(h).padStart(2, '0')}h</option>`).join('')}</select></label>
+      <label>Modalidade<select name="modalidade">${['costa', 'barco', 'estuario', 'submarina'].map((k) => `<option value="${k}" ${k === state.mode ? 'selected' : ''}>${({ costa: 'Costa', barco: 'Barco', estuario: 'Estuário', submarina: 'Submarina' })[k]}</option>`).join('')}</select></label>
+      <label>Resultado<select name="res" id="capRes"><option value="1">Apanhei peixe</option><option value="0">Não apanhei nada</option></select></label>
+      <label class="fish">Espécie<select name="especie">${SPECIES.map((x) => `<option>${x.name}</option>`).join('')}<option>Outra</option></select></label>
+      <label class="fish">Quantidade<input type="number" name="quantidade" min="1" max="50" value="1"></label>
+      <label class="fish">Maior (cm)<input type="number" name="maior_cm" min="1" max="300" placeholder="opcional"></label>
+      <label>Isco<select name="isco"><option value="">—</option>${BAITS.map((b) => `<option>${b}</option>`).join('')}</select></label>
+      <input type="text" name="site" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
+    </div>
+    <p class="small muted">Lembra-te dos tamanhos mínimos e do limite de 10 kg por dia (separador Regras).</p>
+    <div class="dlg-row"><button class="btn" type="submit">Enviar</button><span id="capMsg" class="small"></span></div>
+  </form>`;
+  const f = $('#capForm', dlg);
+  const syncRes = () => $$('.fish', f).forEach((el) => { el.hidden = f.res.value === '0'; });
+  f.res.onchange = syncRes;
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = $('#capMsg', dlg);
+    if (f.site.value) return; // armadilha para robôs
+    const sent = JSON.parse(localStorage.getItem('capSent') || '[]').filter((t) => Date.now() - t < 864e5);
+    if (sent.length >= 10) { msg.textContent = 'Limite de 10 registos por dia neste dispositivo.'; return; }
+    const hora = +f.hora.value, data = f.data.value;
+    // nota prevista para esse dia/hora (se ainda estiver na previsão carregada)
+    let nota = null;
+    for (const d of m?.days || []) for (const h of d.hours) {
+      const lt = new Date(h.t);
+      if (iso(lt) === data && lt.getHours() === hora) nota = h.score;
+    }
+    const fish = f.res.value === '1';
+    const row = {
+      pesqueiro: s.id, data, hora, modalidade: f.modalidade.value,
+      especie: fish ? f.especie.value : 'Nada', quantidade: fish ? Math.max(1, +f.quantidade.value || 1) : 0,
+      maior_cm: fish && f.maior_cm.value ? +f.maior_cm.value : null, isco: f.isco.value || null, nota_prevista: nota,
+    };
+    msg.textContent = 'A enviar…';
+    try {
+      await submitCatch(row);
+      sent.push(Date.now()); localStorage.setItem('capSent', JSON.stringify(sent));
+      msg.textContent = 'Obrigado! Registo guardado ✓';
+      setTimeout(() => { dlg.close(); if (state.tab === 'capturas') renderTab(); }, 1200);
+    } catch (err) { msg.textContent = 'Não foi possível guardar: ' + err.message; }
+  };
+  syncRes();
+  dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };
+  dlg.showModal();
+}
+
 function tabFontes(d) {
   const st = state.model.status;
   const cons = { wind: d.perModel.filter((x) => x.ok) };
@@ -495,6 +596,7 @@ function renderActions() {
   if (!el) return;
   const on = getFavs().includes(state.spot);
   el.innerHTML = `<button class="act ${on ? 'on' : ''}" id="favBtn" aria-pressed="${on}">${I.star()} ${on ? 'Guardado' : 'Guardar'}</button>
+    ${catchesEnabled() ? `<button class="act" data-dlg="captura">${I.hook()} Registar captura</button>` : ''}
     <button class="act" data-dlg="alertas">${I.bell()} Alertas</button>
     <button class="act" data-dlg="partilhar">${I.share()} Partilhar</button>
     <button class="act" data-dlg="widget">${I.code()} No teu site</button>`;
@@ -509,6 +611,7 @@ function renderActions() {
 const copyBtn = (text, label = 'Copiar') => `<button class="act small" type="button" data-copy="${escAttr(text)}">${label}</button>`;
 
 function openDialog(kind) {
+  if (kind === 'captura') return openCatchDialog();
   const s = spotObj(), root = rootUrl();
   const page = `${root}${s.id}/`, ics = `${root}cal/${s.id}.ics`, widget = `${root}widget/${s.id}/`;
   const embed = `<iframe src="${widget}" width="100%" height="330" style="border:0;border-radius:16px;max-width:520px" loading="lazy" title="Previsão de pesca — ${s.name}"></iframe>`;

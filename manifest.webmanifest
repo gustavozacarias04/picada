@@ -3,14 +3,60 @@
   "short_name": "Dia de Pesca",
   "description": "Melhores dias e horas para pescar na costa portuguesa: marés, solunar, vento e ondulação.",
   "lang": "pt-PT",
-  "start_url": "./",
+  "start_url": "./?origem=app",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#08131f",
-  "theme_color": "#0b1a2a",
+  "background_color": "#06111d",
+  "theme_color": "#06111d",
   "icons": [
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "./",
+  "orientation": "portrait",
+  "categories": [
+    "sports",
+    "weather",
+    "lifestyle"
+  ],
+  "shortcuts": [
+    {
+      "name": "Onde pescar esta semana",
+      "short_name": "Início",
+      "url": "./"
+    },
+    {
+      "name": "Quanto acertamos",
+      "short_name": "Precisão",
+      "url": "./precisao/"
+    }
   ]
 }

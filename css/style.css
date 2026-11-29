@@ -420,3 +420,19 @@ dialog#dlg::backdrop { background: rgba(2, 8, 15, .7); backdrop-filter: blur(3px
   .page-head { grid-template-columns: minmax(0, 1fr); }
   .ph-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; }
 }
+
+/* ---------- fase 3: capturas, precisão ---------- */
+.capform .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+.capform label { display: grid; gap: 4px; font-size: .78rem; font-weight: 700; color: var(--muted); }
+.capform label[hidden] { display: none; }
+.capform input, .capform select { background: #06111d; border: 1px solid var(--line-2); border-radius: 10px; color: var(--text); padding: 8px 10px; font: inherit; font-size: .9rem; }
+.capform .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.acc-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.acc-hero .tile .t-v { font-size: 1.6rem; }
+.accbars { display: grid; gap: 10px; }
+.accbar { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: center; font-size: .82rem; }
+.accbar .two { display: grid; gap: 3px; }
+.accbar .two div { display: grid; grid-template-columns: minmax(0, 1fr) 70px; gap: 8px; align-items: center; }
+.accbar .two i { display: block; height: 10px; border-radius: 5px; }
+.accbar .two span { color: var(--muted); font-size: .76rem; text-align: right; }
+@media (max-width: 560px) { .capform .fgrid { grid-template-columns: 1fr; } }
