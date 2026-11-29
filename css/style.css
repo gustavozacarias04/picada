@@ -675,3 +675,20 @@ dialog.picker .pk-body { flex: 1 1 auto; min-height: 0; overscroll-behavior: con
   .tech-body { padding: 0 14px 14px; }
   .detail.tech .tabs { margin: 10px -14px 14px; }
 }
+
+/* ===== inicial: essencial + zona técnica ===== */
+.hero-upd { margin: 12px 0 0; font-size: .8rem; color: var(--muted); }
+.hero-cta:not(:has(a:not([hidden]))) { display: none; }
+.favs h2 { display: flex; align-items: center; gap: 8px; }
+.favs h2 .ic { width: 18px; height: 18px; color: var(--sun); fill: var(--sun); }
+.best-spots h2, .favs h2 { margin-bottom: 12px; }
+@media (min-width: 900px) { .best-spots .opps, .favs .opps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+details.tech-home { padding: 0; overflow: hidden; background: var(--surface); }
+details.tech-home > summary { list-style: none; }
+details.tech-home > summary::-webkit-details-marker { display: none; }
+details.tech-home[open] .th-chev .ic { transform: rotate(180deg); }
+.tech-home-body { border-top: 1px solid var(--line); padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 18px; align-items: start; }
+.tech-home .map-card { position: sticky; top: 84px; }
+.tech-home .regions { grid-template-columns: minmax(0, 1fr); }
+.tech-home .region.card { background: rgba(4,12,21,.45); box-shadow: none; }
+@media (max-width: 900px) { .tech-home-body { grid-template-columns: minmax(0, 1fr); padding: 14px; } .tech-home .map-card { position: static; } }

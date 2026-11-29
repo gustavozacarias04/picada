@@ -34,14 +34,31 @@ try {
     $('#favList').innerHTML = rows.map((s) => {
       const days = s.days;
       const bi = days.reduce((b, d, i) => (!d.past && (days[b].past || d.score > days[b].score) ? i : b), 0);
-      const b = days[bi];
-      return `<a class="rrow" href="${s.id}/"><span class="rname">${s.name} <small>${s.region}</small></span>
-        <span class="rcells">${days.map((d) => `<i style="background:${scoreColor(d.score)};opacity:${0.35 + 0.65 * d.score / 100}" title="${cap(wdShort(d.ds))} ${dm(d.ds)}: ${d.score}"></i>`).join('')}</span>
-        <span class="rbest"><b style="color:${scoreColor(b.score)}">${b.score}</b> ${cap(wdShort(b.ds))} ${dm(b.ds)}</span></a>`;
+      const b = days[bi], t = days[0];
+      const hhmm = (ms) => new Date(ms).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
+      return `<a class="opp" href="${s.id}/" style="--c:${scoreColor(b.score)}">
+        <span class="o-score">${b.score}</span>
+        <span class="o-main"><b>${s.name}</b><small>Hoje: ${t.past ? '—' : t.score}</small></span>
+        <span class="o-when"><b>Melhor: ${bi === 0 ? 'hoje' : cap(wdShort(b.ds)) + ' ' + dm(b.ds)}</b>${b.win ? `<small>${hhmm(b.win)}–${hhmm(b.win + 7200e3)}</small>` : ''}</span></a>`;
     }).join('');
     $('#favs').hidden = false;
   } catch { /* sem rede */ }
 })();
+
+// zona técnica: fechada por defeito, lembra-se se ficou aberta; abre sozinha em links para uma região (#regiao)
+const tech = $('#techHome');
+if (tech) {
+  let want = false;
+  try { want = JSON.parse(localStorage.getItem('techHome')) === true; } catch { /* sem localStorage */ }
+  const openForHash = () => {
+    const el = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el && tech.contains(el)) { tech.open = true; el.scrollIntoView(); return true; }
+    return false;
+  };
+  if (!openForHash() && want) tech.open = true;
+  tech.addEventListener('toggle', () => { try { localStorage.setItem('techHome', tech.open); } catch { /* privado */ } });
+  addEventListener('hashchange', openForHash);
+}
 
 // pesquisa
 if ($('#search')) $('#search').oninput = (e) => {

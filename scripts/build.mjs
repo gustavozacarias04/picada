@@ -274,38 +274,47 @@ const regionHtml = REGIONS.map((r) => {
 const homeBody = `<main class="home">
   <section class="home-hero">
     <div>
-      <div class="eyebrow">${spots.length} pesqueiros · 13 fontes cruzadas · atualizado ${dt(builtAt)}</div>
       <h1>Onde e quando pescar em Portugal</h1>
-      <p class="lead">Escolhe o teu pesqueiro e vê logo o melhor dia e a melhor hora para pescar — com marés, lua, vento e mar já pensados por ti.</p>
+      <p class="lead">Escolhe o pesqueiro e vê logo o melhor dia e a melhor hora.</p>
       <button class="bigsearch" type="button" data-pick>${I.search()}<span>Onde vais pescar?</span></button>
-      <div class="hero-cta"><a class="btn" id="continue" href="setubal/" hidden></a><a class="btn ghost" href="#regioes">Ver todos os pesqueiros</a></div>
+      <div class="hero-cta"><a class="btn" id="continue" href="setubal/" hidden></a></div>
+      <p class="hero-upd">Previsão atualizada ${dt(builtAt)}</p>
     </div>
     <svg class="hero-waves" viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden="true"><path class="w1" d="M0 40 Q 75 20 150 40 T 300 40 T 450 40 T 600 40 T 750 40 T 900 40 T 1050 40 T 1200 40 T 1350 40 T 1500 40 V80 H0Z"/><path class="w2" d="M0 52 Q 100 34 200 52 T 400 52 T 600 52 T 800 52 T 1000 52 T 1200 52 T 1400 52 T 1600 52 V80 H0Z"/></svg>
   </section>
-  <section class="card favs" id="favs" hidden><h2>Os teus pesqueiros</h2><div class="rlist" id="favList"></div></section>
-  <div class="home-grid">
-    <section class="card">
-      <h2>Melhores oportunidades dos próximos dias</h2>
-      <div class="opps">${top.map(({ s, d }) => `<a class="opp" href="${s.id}/" style="--c:${scoreColor(d.score)}">
-        <span class="o-score">${d.score}</span>
-        <span class="o-main"><b>${esc(s.name)}</b><small>${esc(s.region)}</small></span>
-        <span class="o-when"><b>${cap(wdShort(d.ds))} ${dm(d.ds)}</b><small>${tm(d.win)}–${tm(d.win + 2 * H)} · ${({ alta: 'previsão segura', média: 'pode mudar', baixa: 'ainda incerta' })[confLabel(d.conf).txt]}</small></span>
-      </a>`).join('')}</div>
-      <p class="muted small">Nota calculada para o tipo de pesca habitual de cada sítio (costa ou estuário). Dentro de cada pesqueiro pode mudar para barco.</p>
-    </section>
-    <section class="card map-card">
-      <div class="map-head"><h2>Mapa</h2>
-        <div class="seg small" id="mapDay" role="radiogroup" aria-label="Dia do mapa">
-          <button data-v="best" role="radio" aria-checked="true">Melhor</button>
-          ${dayKeys.slice(0, 3).map((ds, i) => `<button data-v="${i}" role="radio" aria-checked="false">${i === 0 ? dm(ds) : cap(wdShort(ds))}</button>`).join('')}
-        </div></div>
-      ${mapSvg}
-    </section>
-  </div>
-  <div class="sec-head" id="regioes"><h2>Todos os pesqueiros</h2>
-    <input class="search" id="search" type="search" placeholder="Procurar pesqueiro…" aria-label="Procurar pesqueiro"></div>
-  <div class="regions">${regionHtml}</div>
-  <p class="muted small" style="text-align:center">Cada quadrado é um dia, de ${dayKeys.length ? `${dm(dayKeys[0])} a ${dm(dayKeys[dayKeys.length - 1])}` : ''} (H = hoje). Verde = bom para pescar, laranja/vermelho = fraco.</p>
+  <section class="card favs" id="favs" hidden><h2>${I.star()} Os teus pesqueiros</h2><div class="opps" id="favList"></div></section>
+  <section class="card best-spots">
+    <h2>Os melhores sítios nos próximos dias</h2>
+    <div class="opps">${top.slice(0, 6).map(({ s, d }) => `<a class="opp" href="${s.id}/" style="--c:${scoreColor(d.score)}">
+      <span class="o-score">${d.score}</span>
+      <span class="o-main"><b>${esc(s.name)}</b><small>${esc(s.region)}</small></span>
+      <span class="o-when"><b>${cap(wdShort(d.ds))} ${dm(d.ds)}</b><small>${tm(d.win)}–${tm(d.win + 2 * H)} · ${({ alta: 'previsão segura', média: 'pode mudar', baixa: 'ainda incerta' })[confLabel(d.conf).txt]}</small></span>
+    </a>`).join('')}</div>
+  </section>
+  <details class="card tech-home" id="techHome">
+    <summary class="tech-head">
+      <span class="th-ic">${I.layers()}</span>
+      <span class="th-txt"><b>Zona técnica</b><small>Mapa, quadro de 10 dias de todos os ${spots.length} pesqueiros e procura</small></span>
+      <span class="th-chev">${I.down()}</span>
+    </summary>
+    <div class="tech-home-body">
+      <section class="map-card">
+        <div class="map-head"><h2>Mapa</h2>
+          <div class="seg small" id="mapDay" role="radiogroup" aria-label="Dia do mapa">
+            <button data-v="best" role="radio" aria-checked="true">Melhor</button>
+            ${dayKeys.slice(0, 3).map((ds, i) => `<button data-v="${i}" role="radio" aria-checked="false">${i === 0 ? 'Hoje' : cap(wdShort(ds))}</button>`).join('')}
+          </div></div>
+        ${mapSvg}
+        <p class="muted small">Cor de cada ponto = nota (verde bom, vermelho mau). Toca num ponto para abrir.</p>
+      </section>
+      <div class="tech-list">
+        <div class="sec-head" id="regioes"><h2>Todos os pesqueiros</h2>
+          <input class="search" id="search" type="search" placeholder="Procurar pesqueiro…" aria-label="Procurar pesqueiro"></div>
+        <p class="muted small" style="margin:0 2px 10px">Cada quadrado é um dia, de ${dayKeys.length ? `${dm(dayKeys[0])} a ${dm(dayKeys[dayKeys.length - 1])}` : ''} (H = hoje). Verde = bom para pescar, laranja/vermelho = fraco. Nota para o tipo de pesca habitual de cada sítio (costa ou estuário).</p>
+        <div class="regions">${regionHtml}</div>
+      </div>
+    </div>
+  </details>
   ${ABOUT}
 </main>`;
 
