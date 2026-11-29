@@ -77,7 +77,31 @@ function render(src) {
   if (!m.days.length) { showError('A previsão recebida não tem dias completos.'); return; }
   if (state.day == null || state.day >= m.days.length) state.day = bestIndex(m.days);
   $('#updated').textContent = `Atualizado ${dt(m.fetchedAt)} · ${m.okCount} de ${SOURCE_LIST.length} fontes`;
-  renderAnswer(); renderDays(); renderDetail();
+  renderAnswer(state.shown ? null : 'in'); renderDays(); renderDetail();
+  state.shown = true;
+}
+
+// ---------- animações (curtas; desligadas com "reduzir movimento") ----------
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// repete uma animação CSS num elemento que já existe
+function replay(el, cls) {
+  if (!el || calm()) return;
+  el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+  el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+}
+// a nota sobe de 0 até ao valor, ao mesmo ritmo do anel
+// (o valor final fica sempre garantido, mesmo que o separador esteja escondido e não haja frames)
+function countUp(el, to, ms = 700) {
+  if (!el || calm() || document.hidden) return;
+  const t0 = performance.now();
+  const step = (t) => {
+    if (!el.isConnected) return;
+    const k = Math.min(1, Math.max(0, (t - t0) / ms)), e = 1 - (1 - k) ** 3;
+    el.textContent = Math.round(to * e);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame((t) => { el.textContent = '0'; step(t); });
+  setTimeout(() => { el.textContent = to; }, ms + 150);
 }
 
 // ---------- pequenos componentes ----------
@@ -104,17 +128,19 @@ function tiles(d) {
   const r = d.daily.rain ?? 0;
   const rain = r < 20 ? lvl('ok', 'Sem chuva') : r < 50 ? lvl('mid', `Pode chover (${n0(r)}%)`) : lvl('bad', `Chuva provável (${n0(r)}%)`);
   return `<div class="tiles">
-    <div class="tile"><div class="t-k">${I.tide()} Maré</div><div class="t-v"><span class="tag HW">Cheia</span> ${times('HW')}</div><div class="t-v"><span class="tag LW">Vazia</span> ${times('LW')}</div>${tide}</div>
+    <div class="tile"><div class="t-k">${I.tide()} Maré</div><div class="t-v"><span class="tag HW">${I.up()}Cheia</span> ${times('HW')}</div><div class="t-v"><span class="tag LW">${I.dn()}Vazia</span> ${times('LW')}</div>${tide}</div>
     <div class="tile"><div class="t-k">${I.wind()} Vento</div><div class="t-v">${d.midDir != null ? windArrow(d.midDir, 15) : ''} até ${n0(w)} km/h</div><div class="t-v2">rajadas até ${n0(g)}</div>${wind}</div>
     <div class="tile"><div class="t-k">${I.wave()} Ondas</div><div class="t-v">até ${n1(hs)} m</div><div class="t-v2">${d.sst != null ? `água a ${n0(d.sst)}°` : '&nbsp;'}</div>${sea}</div>
-    <div class="tile"><div class="t-k">${I.sun()} Tempo</div><div class="t-v">${weatherIcon(d.daily.code, 18)} ${WMO_PT[d.daily.code] || '—'}</div><div class="t-v2">${n0(d.daily.tmin)}–${n0(d.daily.tmax)}°</div>${rain}</div>
+    <div class="tile"><div class="t-k">${I.cloudSun()} Tempo</div><div class="t-v">${weatherIcon(d.daily.code, 18)} ${WMO_PT[d.daily.code] || '—'}</div><div class="t-v2">${n0(d.daily.tmin)}–${n0(d.daily.tmax)}°</div>${rain}</div>
   </div>`;
 }
 
-function renderAnswer() {
+// anim: 'in' (primeira vez), 'l'/'r' (veio do dia seguinte/anterior) ou nada (atualização silenciosa)
+function renderAnswer(anim = null) {
   const m = state.model, bi = bestIndex(m.days), i = state.day, d = m.days[i], b = m.days[bi];
   const el = $('#answer');
   el.className = 'answer ' + d.lab.cls;
+  if (anim && !calm()) el.dataset.anim = anim; else delete el.dataset.anim;
   const conf = confLabel(d.conf.c);
   const fish = d.species.filter((x) => !x.defeso && x.score >= 30).slice(0, 3);
   const warns = [
@@ -136,7 +162,7 @@ function renderAnswer() {
       </div>
     </div>
     <div class="ans-hours">${d.past ? '<span class="muted">As melhores horas deste dia já passaram.</span>'
-      : `<span class="ah-k">${I.fish()} Melhores horas</span><span class="ah-v"><b>${winTxt(d.best[0])}</b>${d.best[1] ? `<span class="muted">e</span><b>${winTxt(d.best[1])}</b>` : ''}</span>`}</div>
+      : `<span class="ah-k">${I.clock()} Melhores horas</span><span class="ah-v"><b>${winTxt(d.best[0])}</b>${d.best[1] ? `<span class="muted">e</span><b>${winTxt(d.best[1])}</b>` : ''}</span>`}</div>
     ${warns.length ? `<div class="ans-warn">${warns.map(([c, t]) => `<div class="warnbox ${c}">${I.alert()}<div>${t}</div></div>`).join('')}</div>` : ''}
     ${tiles(d)}
     ${fish.length ? `<div class="ans-fish"><span class="af-k">${I.hook()} Peixe com mais hipóteses</span><div class="af-list">${fish.map((x) => `<button class="fchip" type="button" data-goto="especies" style="--c:${scoreColor(x.score)}">${x.name}<b>${x.score}</b></button>`).join('')}</div></div>` : ''}
@@ -149,6 +175,7 @@ function renderAnswer() {
   $('#next').onclick = () => selectDay(i + 1);
   $('#ansGo')?.addEventListener('click', () => selectDay(bi));
   $$('#answer [data-goto]').forEach((x) => { x.onclick = () => openTech(x.dataset.goto); });
+  if (el.dataset.anim) countUp(el.querySelector('.ring b'), d.score);
   renderAlerts();
 }
 
@@ -197,8 +224,10 @@ function renderDays() {
 }
 
 function selectDay(i) {
+  const from = state.day;
   state.day = i; state.hour = null;
-  renderAnswer(); renderDays(); renderDetail();
+  renderAnswer(i === from ? null : i > from ? 'r' : 'l'); renderDays(); renderDetail();
+  replay($('#tabBody'), 'fade');
   const a = $('#answer'), top = a.getBoundingClientRect().top;
   if (top < 60 || top > innerHeight * 0.6) a.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -212,7 +241,7 @@ function renderDetail() {
   if (!TABS().some((t) => t.id === state.tab)) state.tab = 'dia';
   el.innerHTML = `
     <button class="tech-head" type="button" id="techToggle" aria-expanded="${open}" aria-controls="techBody">
-      <span class="th-ic">${I.layers()}</span>
+      <span class="th-ic">${I.chart()}</span>
       <span class="th-txt"><b>Zona técnica</b><small>Gráfico hora a hora, vento e ondas, modelos, espécies e regras</small></span>
       <span class="th-chev">${I.down()}</span>
     </button>
@@ -221,14 +250,16 @@ function renderDetail() {
       <div class="tabs" role="tablist">${TABS().map((t) => `<button class="tab" role="tab" data-t="${t.id}" aria-selected="${t.id === state.tab}">${t.ic()} ${t.label}</button>`).join('')}</div>
       <div id="tabBody"></div>
     </div>`;
-  $('#techToggle').onclick = () => { store.set('tech', !open); renderDetail(); };
-  $$('#detail .tab').forEach((b) => { b.onclick = () => { state.tab = b.dataset.t; $$('#detail .tab').forEach((x) => x.setAttribute('aria-selected', x === b)); renderTab(); }; });
+  $('#techToggle').onclick = () => { store.set('tech', !open); renderDetail(); if (!open) replay($('#techBody'), 'opening'); };
+  $$('#detail .tab').forEach((b) => { b.onclick = () => { state.tab = b.dataset.t; $$('#detail .tab').forEach((x) => x.setAttribute('aria-selected', x === b)); renderTab(); replay($('#tabBody'), 'fade'); }; });
   if (open) renderTab();
 }
 
 function openTech(tab) {
+  const was = store.get('tech', false);
   state.tab = tab; store.set('tech', true);
   renderDetail();
+  replay($('#techBody'), was ? 'fade' : 'opening');
   $('#detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -544,6 +575,7 @@ function renderActions() {
     const f = getFavs(), i = f.indexOf(state.spot);
     if (i >= 0) f.splice(i, 1); else f.push(state.spot);
     setFavs(f); renderActions();
+    if (i < 0) replay($('#favBtn'), 'pop');
   };
   $$('#actions [data-dlg]').forEach((b) => { b.onclick = () => openDialog(b.dataset.dlg); });
 }

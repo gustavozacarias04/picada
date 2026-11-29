@@ -293,7 +293,7 @@ const homeBody = `<main class="home">
   </section>
   <details class="card tech-home" id="techHome">
     <summary class="tech-head">
-      <span class="th-ic">${I.layers()}</span>
+      <span class="th-ic">${I.chart()}</span>
       <span class="th-txt"><b>Zona técnica</b><small>Mapa, quadro de 10 dias de todos os ${spots.length} pesqueiros e procura</small></span>
       <span class="th-chev">${I.down()}</span>
     </summary>
