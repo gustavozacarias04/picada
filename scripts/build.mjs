@@ -13,6 +13,7 @@ import { fetchSources, clearMemo, configureFetch } from '../js/sources.js';
 import { buildModel, bestIndex } from '../js/model.js';
 import { tm, wdShort, wdLong, dm, dml, dt, n0, n1, label, scoreColor, cap, confLabel } from '../js/ui/format.js';
 import { spotRules, AREAS, RULES_CHECKED } from '../js/rules.js';
+import { I } from '../js/ui/icons.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, '_site');
@@ -77,6 +78,16 @@ const summary = spots.filter((s) => results.has(s.id)).map((s) => {
 await fs.writeFile(path.join(OUT, 'data', 'index.json'), JSON.stringify({ builtAt, spots: summary }));
 
 // ---------- 4. moldura comum ----------
+const pickerHtml = () => `<dialog id="picker" class="picker" aria-label="Escolher pesqueiro">
+  <div class="pk-top"><label class="pk-search">${I.search()}<input id="pkSearch" type="search" placeholder="Procurar pesqueiro ou localidade…" autocomplete="off" aria-label="Procurar pesqueiro"></label>
+    <button id="pkClose" class="icon-btn" type="button" aria-label="Fechar">${I.x()}</button></div>
+  <div class="pk-body">
+    <button id="pkNear" class="pk-near" type="button">${I.pin()} Perto de mim</button>
+    <div id="pkMine"></div>
+    <p id="pkEmpty" class="muted" hidden>Nenhum pesqueiro com esse nome.</p>
+    <div class="pk-all">${REGIONS.map((r) => `<div class="pk-group"><div class="pk-h">${esc(r)}</div>${SPOTS.filter((x) => x.region === r).map((x) => `<a class="pk-item" href="${x.id}/"><span>${esc(x.name)}</span><small>${esc(r)}</small></a>`).join('')}</div>`).join('')}</div>
+  </div>
+</dialog>`;
 const optionsHtml = (sel) => REGIONS.map((r) => `<optgroup label="${esc(r)}">${SPOTS.filter((s) => s.region === r).map((s) => `<option value="${s.id}"${s.id === sel ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
 
 function layout({ base, title, desc, canonical, body, jsonld, spotId = '', home = false }) {
@@ -113,15 +124,12 @@ function layout({ base, title, desc, canonical, body, jsonld, spotId = '', home 
     <div class="top-in">
       <a class="brand" href="./" aria-label="${SITE.name} — início">
         <img class="logo" src="icons/icon.svg" alt="" width="40" height="40">
-        <span><span class="b-title">${SITE.name}</span><span class="b-sub" id="updated">Atualizado ${dt(builtAt)}</span></span>
+        <span class="b-title">${SITE.name}</span>
       </a>
-      <div class="controls">
-        <label class="sel"><span class="sr">Pesqueiro</span><span class="sel-ic" id="pinIc"></span>
-          <select id="spot">${home ? '<option value="" selected>Escolher pesqueiro…</option>' : ''}${optionsHtml(spotId)}</select></label>
-        ${home ? '' : '<div class="seg" id="mode" role="radiogroup" aria-label="Tipo de pesca"></div><button class="icon-btn" id="refresh" title="Atualizar dados" aria-label="Atualizar dados"></button>'}
-      </div>
+      <button class="pick" type="button" data-pick aria-haspopup="dialog">${I.pin()}<span class="pick-name">${spotId ? esc(SPOTS.find((x) => x.id === spotId).name) : 'Escolher pesqueiro'}</span>${I.down()}</button>
     </div>
   </header>
+  ${pickerHtml()}
   ${body}
   <footer>
     Dados: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) com modelos ECMWF, Météo-France, DWD, Met Office, NOAA, ECCC e JMA ·
@@ -162,29 +170,29 @@ for (const s of spots) {
   const tideRows = days.slice(0, 4).map((d) => `<tr><th scope="row">${cap(wdShort(d.ds))} ${dm(d.ds)}</th>${d.ext.map((e) => `<td><span class="tag ${e.type}">${e.type === 'HW' ? 'Preia' : 'Baixa'}</span> ${tm(e.time)} · ${n1(e.h)} m</td>`).join('')}${'<td></td>'.repeat(Math.max(0, 4 - d.ext.length))}<td>${d.co?.coef ?? '—'}</td></tr>`).join('');
   const dayRows = days.map((d) => `<tr><th scope="row">${cap(wdShort(d.ds))} ${dm(d.ds)}</th><td><span class="sc-badge" style="background:${scoreColor(d.score)}">${d.score}</span> ${d.lab.txt}</td><td>${d.past ? '—' : `${tm(d.best[0]?.t)}–${tm(d.best[0] ? d.best[0].t + 2 * H : null)}`}</td><td>${n0(d.maxWind)} km/h</td><td>${n1(d.maxHs)} m</td><td>${d.a.name}</td><td>${confLabel(d.conf.c).txt}</td></tr>`).join('');
 
-  const body = `<main>
+  const body = `<main class="spot">
     <div class="page-head">
-      <nav class="crumbs" aria-label="Navegação"><a href="./">Início</a> <span>›</span> <a href="./#${slug(s.region)}">${esc(s.region)}</a> <span>›</span> <span>${esc(s.name)}</span></nav>
-      <h1>Marés e previsão de pesca — ${esc(s.name)}</h1>
-      <div class="ph-actions" id="actions"></div>
+      <nav class="crumbs" aria-label="Navegação"><a href="./">Início</a> <span>›</span> <a href="./#${slug(s.region)}">${esc(s.region)}</a></nav>
+      <div class="ph-row">
+        <h1><span class="h1-name">${esc(s.name)}</span><span class="h1-sub">Marés e previsão de pesca</span></h1>
+        <div class="ph-actions" id="actions"></div>
+      </div>
+      <div class="modebar"><span class="mb-q">Como vais pescar?</span><div class="seg" id="mode" role="radiogroup" aria-label="Como vais pescar"></div><span class="mb-hint muted" id="modeHint"></span></div>
     </div>
     <div id="error" class="error" hidden></div>
-    <section class="hero" id="hero" aria-label="Melhor dia para pescar">
-      <div class="hero-main" id="heroMain"><div class="skeleton" style="height:150px;grid-column:1/-1"></div></div>
-      <div class="hero-side"><div class="eyebrow"><span id="barsTitle">Próximos dias</span> <span class="muted">· toque num dia</span></div><div id="heroBars"><div class="skeleton" style="height:130px"></div></div></div>
-      <svg class="hero-waves" viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden="true"><path class="w1" d="M0 40 Q 75 20 150 40 T 300 40 T 450 40 T 600 40 T 750 40 T 900 40 T 1050 40 T 1200 40 T 1350 40 T 1500 40 V80 H0Z"/><path class="w2" d="M0 52 Q 100 34 200 52 T 400 52 T 600 52 T 800 52 T 1000 52 T 1200 52 T 1400 52 T 1600 52 V80 H0Z"/></svg>
-    </section>
-    <section class="now" id="now" aria-label="Condições agora"></section>
-    <section aria-label="Previsão diária">
-      <div class="sec-head"><h2>Previsão diária</h2>
-        <div class="seg small" id="sort" role="radiogroup" aria-label="Ordenar"><button data-v="date" role="radio">Por data</button><button data-v="score" role="radio">Por nota</button></div></div>
+    <div id="alertBar" class="alertbar"></div>
+    <section class="answer" id="answer" aria-label="Melhor dia para pescar"><div class="skeleton" style="height:190px"></div></section>
+    <section class="week" aria-label="Esta semana">
+      <div class="sec-head"><h2>Dia a dia</h2><div class="scale" aria-hidden="true"><span style="--c:var(--s-bad)">Mau</span><span style="--c:var(--s-low)">Fraco</span><span style="--c:var(--s-ok)">Razoável</span><span style="--c:var(--s-good)">Bom</span><span style="--c:var(--s-exc)">Excelente</span></div></div>
       <div class="strip" id="days"></div>
     </section>
     <section class="detail" id="detail" aria-label="Detalhe do dia"></section>
     <section class="card seo" aria-label="Resumo — ${esc(s.name)}">
+      <p class="updated muted small" id="updated">Atualizado ${dt(builtAt)}</p>
       <h2>Tábua de marés — ${esc(s.name)}</h2>
       <p class="muted">Horas locais de Portugal continental, alturas acima do zero hidrográfico. Precisão medida neste local: ±${n0(s.tideAcc.meanMin)} min e ±${s.tideAcc.meanCm} cm (<a href="precisao/">como medimos</a>). Atualizado ${dt(builtAt)}.</p>
       ${tideRows ? `<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Dia</th><th>1.ª maré</th><th>2.ª maré</th><th>3.ª maré</th><th>4.ª maré</th><th>Coef.</th></tr></thead><tbody>${tideRows}</tbody></table></div>` : '<p>Previsão temporariamente indisponível.</p>'}
+      <details class="more seo-more"><summary>Resumo em texto: melhores dias, espécies e regras</summary>
       <h2>Melhores dias para pescar — ${esc(s.name)}</h2>
       ${best ? `<p>Nos próximos ${days.length} dias, o melhor dia para pescar neste pesqueiro é <b>${wdLong(best.ds).toLowerCase()}, ${dml(best.ds)}</b>, com nota <b>${best.score}/100</b> (${best.lab.txt.toLowerCase()}) e melhor janela entre as ${tm(best.best[0]?.t)} e as ${tm(best.best[0] ? best.best[0].t + 2 * H : null)}. A nota junta marés, períodos solunares, fase da lua, vento, ondulação e chuva de 7 modelos meteorológicos, 5 modelos de ondulação e do IPMA.</p>
       <div class="tbl-scroll"><table class="tbl"><thead><tr><th>Dia</th><th>Nota</th><th>Melhor janela</th><th>Vento máx.</th><th>Ondas máx.</th><th>Lua</th><th>Confiança</th></tr></thead><tbody>${dayRows}</tbody></table></div>` : ''}
@@ -192,6 +200,7 @@ for (const s of spots) {
       <p>Para ${wdLong(best.ds).toLowerCase()}, ${dml(best.ds)}, as espécies com melhores condições são:</p>
       <ol class="species-list">${best.species.filter((x) => !x.defeso).slice(0, 4).map((x) => `<li><b>${x.name}</b> — nota ${x.score}, melhor janela ${tm(x.best?.t)}–${tm(x.best ? x.best.t + 2 * H : null)}. Tamanho mínimo ${x.min}.</li>`).join('')}</ol>` : ''}
       ${restrictText(s, best)}
+      </details>
       <h2>Outros pesqueiros perto</h2>
       <p class="near">${near.map((x) => `<a href="${x.id}/">${esc(x.name)}</a>`).join(' · ')}</p>
     </section>
@@ -217,7 +226,7 @@ for (const s of spots) {
 // ---------- 6. página inicial ----------
 const now = Date.now();
 const opps = [];
-for (const s of summary) for (const d of s.days) if (!d.past && d.win && d.win + 2 * H > now) opps.push({ s, d });
+for (const s of summary) for (const d of s.days) if (!d.past && d.win && d.win + 2 * H > now && d.score >= 50 && !d.danger) opps.push({ s, d });
 opps.sort((a, b) => b.d.score - a.d.score || a.d.ds - b.d.ds);
 const top = [];
 // um dia por pesqueiro e no máximo 3 pesqueiros no mesmo dia, para mostrar alternativas
@@ -247,6 +256,7 @@ const regionHtml = REGIONS.map((r) => {
   if (!list.length) return '';
   return `<section class="region card" id="${slug(r)}" data-region="${esc(r)}">
     <h2>${esc(r)}</h2>
+    <div class="rhead" aria-hidden="true"><span></span><span class="rcells">${dayKeys.map((ds, i) => `<i>${i === 0 ? 'H' : wdShort(ds).slice(0, 1)}</i>`).join('')}</span><span>Melhor dia</span></div>
     <div class="rlist">${list.map((s) => {
       const bi = s.days.reduce((b, d, i) => (!d.past && (s.days[b].past || d.score > s.days[b].score) ? i : b), 0);
       const b = s.days[bi];
@@ -264,7 +274,8 @@ const homeBody = `<main class="home">
     <div>
       <div class="eyebrow">${spots.length} pesqueiros · 13 fontes cruzadas · atualizado ${dt(builtAt)}</div>
       <h1>Onde e quando pescar em Portugal</h1>
-      <p class="lead">Marés calibradas, períodos solunares, 7 modelos meteorológicos, 5 modelos de ondulação e os avisos do IPMA, resumidos numa nota de 0 a 100 para cada pesqueiro e cada dia.</p>
+      <p class="lead">Escolhe o teu pesqueiro e vê logo o melhor dia e a melhor hora para pescar — com marés, lua, vento e mar já pensados por ti.</p>
+      <button class="bigsearch" type="button" data-pick>${I.search()}<span>Onde vais pescar?</span></button>
       <div class="hero-cta"><a class="btn" id="continue" href="setubal/" hidden></a><a class="btn ghost" href="#regioes">Ver todos os pesqueiros</a></div>
     </div>
     <svg class="hero-waves" viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden="true"><path class="w1" d="M0 40 Q 75 20 150 40 T 300 40 T 450 40 T 600 40 T 750 40 T 900 40 T 1050 40 T 1200 40 T 1350 40 T 1500 40 V80 H0Z"/><path class="w2" d="M0 52 Q 100 34 200 52 T 400 52 T 600 52 T 800 52 T 1000 52 T 1200 52 T 1400 52 T 1600 52 V80 H0Z"/></svg>
@@ -276,7 +287,7 @@ const homeBody = `<main class="home">
       <div class="opps">${top.map(({ s, d }) => `<a class="opp" href="${s.id}/" style="--c:${scoreColor(d.score)}">
         <span class="o-score">${d.score}</span>
         <span class="o-main"><b>${esc(s.name)}</b><small>${esc(s.region)}</small></span>
-        <span class="o-when"><b>${cap(wdShort(d.ds))} ${dm(d.ds)}</b><small>${tm(d.win)}–${tm(d.win + 2 * H)} · confiança ${confLabel(d.conf).txt}</small></span>
+        <span class="o-when"><b>${cap(wdShort(d.ds))} ${dm(d.ds)}</b><small>${tm(d.win)}–${tm(d.win + 2 * H)} · ${({ alta: 'previsão segura', média: 'pode mudar', baixa: 'ainda incerta' })[confLabel(d.conf).txt]}</small></span>
       </a>`).join('')}</div>
       <p class="muted small">Nota calculada para o tipo de pesca habitual de cada sítio (costa ou estuário). Dentro de cada pesqueiro pode mudar para barco.</p>
     </section>
@@ -292,7 +303,7 @@ const homeBody = `<main class="home">
   <div class="sec-head" id="regioes"><h2>Todos os pesqueiros</h2>
     <input class="search" id="search" type="search" placeholder="Procurar pesqueiro…" aria-label="Procurar pesqueiro"></div>
   <div class="regions">${regionHtml}</div>
-  <p class="muted small" style="text-align:center">Cada quadrado é um dia (${dayKeys.length ? `${dm(dayKeys[0])} a ${dm(dayKeys[dayKeys.length - 1])}` : ''}); à direita o melhor dia.</p>
+  <p class="muted small" style="text-align:center">Cada quadrado é um dia, de ${dayKeys.length ? `${dm(dayKeys[0])} a ${dm(dayKeys[dayKeys.length - 1])}` : ''} (H = hoje). Verde = bom para pescar, laranja/vermelho = fraco.</p>
   ${ABOUT}
 </main>`;
 

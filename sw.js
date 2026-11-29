@@ -1,12 +1,12 @@
 // Service worker: guarda a app para abrir sem rede. Tudo vai à rede primeiro (as
 // atualizações aparecem logo) e a cópia guardada só é usada quando não há ligação.
-const CACHE = 'pesca-v6';
+const CACHE = 'pesca-v7';
 const SHELL = [
   './', 'offline.html', 'css/style.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-maskable-192.png',
   'js/app.js', 'js/astro.js', 'js/config.js', 'js/data.js', 'js/score.js',
   'js/sources.js', 'js/consensus.js', 'js/model.js', 'js/spots.js', 'js/home.js', 'js/rules.js', 'js/species.js', 'js/catches.js',
-  'js/ui/icons.js', 'js/ui/charts.js', 'js/ui/format.js',
+  'js/ui/icons.js', 'js/ui/charts.js', 'js/ui/format.js', 'js/ui/picker.js',
 ];
 
 self.addEventListener('install', (e) => {

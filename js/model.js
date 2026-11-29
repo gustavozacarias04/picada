@@ -99,29 +99,28 @@ export function buildModel(src, spot, mode) {
 
     // razões
     const chips = [];
-    if (spotBan) chips.push(['warn', 'Zona com pesca lúdica interdita']);
-    if (boatBan) chips.push(['warn', 'Pesca embarcada não autorizada neste dia (parque natural)']);
+    if (spotBan) chips.push(['warn', 'Pesca lúdica proibida nesta zona']);
+    if (boatBan) chips.push(['warn', 'Pesca de barco não permitida neste dia (parque natural)']);
     const nearWhat = a.phase > 0.25 && a.phase < 0.75 ? 'Lua Cheia' : 'Lua Nova';
-    if (moonF >= 0.85) chips.push(['pos', a.name === nearWhat ? a.name : 'Perto da ' + nearWhat]);
-    else if (moonF <= 0.55) chips.push(['neg', a.name]);
+    if (moonF >= 0.85) chips.push(['pos', `${nearWhat === 'Lua Nova' ? 'Lua nova' : 'Lua cheia'}: peixe mais ativo`]);
+    else if (moonF <= 0.55) chips.push(['neg', `${a.name}: peixe menos ativo`]);
     if (co) {
-      if (co.coef >= 80) chips.push(['pos', `Maré viva · coef. ${co.coef}`]);
-      else if (co.coef < 50) chips.push(['neg', `Maré morta · coef. ${co.coef}`]);
-      else chips.push(['', `Coef. ${co.coef}`]);
+      if (co.coef >= 80) chips.push(['pos', 'Marés vivas: boa corrente']);
+      else if (co.coef < 50) chips.push(['neg', 'Marés mortas: pouca corrente']);
     }
-    if (boosted) chips.push(['pos', 'Período maior na alvorada/ocaso']);
+    if (boosted) chips.push(['pos', 'Lua a favor ao nascer ou pôr do sol']);
     for (const w of warnRel) chips.push(['warn', `Aviso ${({ 1: 'amarelo', 2: 'laranja', 3: 'vermelho' })[LEVELS[w.awarenessLevelID]]} · ${w.awarenessTypeName}`]);
-    if (danger && !warnRel.length) chips.push(['warn', 'Condições perigosas']);
-    if (maxWind <= 15) chips.push(['pos', `Vento fraco · ≤${n0(maxWind)} km/h`]);
-    else if (maxWind > 28) chips.push(['neg', `Vento forte · ${n0(maxWind)} km/h`]);
-    if ((pGust ?? 0) >= 0.2) chips.push(['neg', `${Math.round(pGust * 100)}% hipótese de rajadas >50`]);
+    if (danger && !warnRel.length) chips.push(['warn', 'Tempo ou mar perigosos']);
+    if (maxWind <= 15) chips.push(['pos', `Pouco vento (até ${n0(maxWind)} km/h)`]);
+    else if (maxWind > 28) chips.push(['neg', `Vento forte (até ${n0(maxWind)} km/h)`]);
+    if ((pGust ?? 0) >= 0.2) chips.push(['neg', `Risco de rajadas fortes (${Math.round(pGust * 100)}%)`]);
     if (mode !== 'estuario') {
-      if (maxHs > (mode === 'barco' ? 1.5 : 2.2)) chips.push(['neg', `Ondas ${n1(maxHs)} m`]);
-      else if (mode === 'costa' && maxHs >= 0.5) chips.push(['pos', `Mar mexido q.b. · ${n1(maxHs)} m`]);
+      if (maxHs > (mode === 'barco' ? 1.5 : 2.2)) chips.push(['neg', `Mar grosso (ondas até ${n1(maxHs)} m)`]);
+      else if (mode === 'costa' && maxHs >= 0.5) chips.push(['pos', `Mar com alguma ondulação (${n1(maxHs)} m): bom da costa`]);
     }
     const dpDay = (dayH.at(-1)?.c.press ?? 0) - (dayH[0]?.c.press ?? 0);
-    if (dpDay <= -3 && dpDay > -10) chips.push(['pos', 'Pressão a descer']);
-    if (dpDay >= 4) chips.push(['neg', 'Pressão a subir']);
+    if (dpDay <= -3 && dpDay > -10) chips.push(['pos', 'Pressão a descer: peixe costuma comer mais']);
+    if (dpDay >= 4) chips.push(['neg', 'Pressão a subir depressa']);
     if (avg(dayH.map((x) => x.c.rain)) >= 60) chips.push(['neg', 'Chuva provável']);
 
     // resumo por fonte (separador "Fontes")
@@ -139,7 +138,7 @@ export function buildModel(src, spot, mode) {
 
     const dayObj = { hours, sunrise, sunset, maxHs, sst: avg(hours.map((x) => x.c.sst)) ?? ip.sea?.sst ?? null };
     const species = speciesDay(dayObj, spot, mode, month, weekday);
-    if (!spotBan && !boatBan && species[0]?.score >= 40) chips.splice(1, 0, ['pos', `Melhor espécie: ${species[0].name}`]);
+    if (!spotBan && !boatBan && species[0]?.score >= 40) chips.splice(1, 0, ['pos', `Boa altura para ${species[0].name.toLowerCase()}`]);
 
     days.push({
       i, lead, ds, de, a, sunrise, sunset, hours, best, score, past, danger,

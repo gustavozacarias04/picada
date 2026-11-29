@@ -47,7 +47,7 @@ export function tideChart(d, tide, sel, tm, n1) {
     const cls = p.kind === 'major' ? (p.boost ? 'c-boost' : 'c-major') : 'c-minor';
     const x0 = x(p.start), w = Math.max(0, x(p.end) - x0);
     s += `<rect x="${x0}" y="${T0}" width="${w}" height="16" rx="4" class="${cls}"><title>${p.label}: ${tm(p.start)}–${tm(p.end)}</title></rect>`;
-    if (w > 40) s += `<text x="${x0 + w / 2}" y="${T0 + 12}" text-anchor="middle" class="c-ptxt">${p.kind === 'major' ? 'maior' : 'menor'}</text>`;
+    if (w > 40 && p.kind === 'major') s += `<text x="${x0 + w / 2}" y="${T0 + 12}" text-anchor="middle" class="c-ptxt">lua</text>`;
     s += `<rect x="${x0}" y="${T0 + 16}" width="${w}" height="${PB - T0 - 16}" class="${cls}" opacity=".13"/>`;
   }
   const tp = pts.map(([t, h]) => [x(t), y(h)]);

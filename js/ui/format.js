@@ -37,9 +37,9 @@ const COLORS = { 's-exc': '#2fd6a0', 's-good': '#a3da4f', 's-ok': '#f4c44f', 's-
 export const scoreColor = (s) => COLORS[label(s).cls];
 
 export function confLabel(c) {
-  if (c >= 0.7) return { txt: 'alta', cls: 'c-hi', dots: 3 };
-  if (c >= 0.5) return { txt: 'média', cls: 'c-mid', dots: 2 };
-  return { txt: 'baixa', cls: 'c-lo', dots: 1 };
+  if (c >= 0.7) return { txt: 'alta', cls: 'c-hi', dots: 3, long: 'Previsão segura' };
+  if (c >= 0.5) return { txt: 'média', cls: 'c-mid', dots: 2, long: 'Pode mudar um pouco' };
+  return { txt: 'baixa', cls: 'c-lo', dots: 1, long: 'Ainda incerta — volta a ver perto do dia' };
 }
 
 export const WMO_PT = {

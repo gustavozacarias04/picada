@@ -1,6 +1,6 @@
 // Página inicial: o conteúdo vem já gerado no servidor; aqui só a interação.
 import { SPOTS, ALIASES } from './config.js';
-import { I } from './ui/icons.js';
+import { initPicker } from './ui/picker.js';
 import { scoreColor, wdShort, dm, cap } from './ui/format.js';
 
 const $ = (s) => document.querySelector(s);
@@ -13,8 +13,7 @@ if (q) {
   if (SPOTS.some((s) => s.id === id)) location.replace(`${id}/` + (location.search.includes('mode=') ? `?mode=${new URLSearchParams(location.search).get('mode')}` : ''));
 }
 
-$('#pinIc').innerHTML = I.pin();
-$('#spot').onchange = (e) => { if (e.target.value) location.href = `${e.target.value}/`; };
+initPicker(null);
 
 // continuar no último pesqueiro visto
 try {
