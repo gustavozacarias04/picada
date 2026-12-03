@@ -2,6 +2,8 @@
 import { SPOTS, ALIASES } from './config.js';
 import { initPicker } from './ui/picker.js';
 import { scoreColor, wdShort, dm, cap } from './ui/format.js';
+import { communityOn, api, photoUrl } from './community/backend.js';
+import { mountHeader } from './community/header.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -14,6 +16,7 @@ if (q) {
 }
 
 initPicker(null);
+mountHeader();
 
 // continuar no último pesqueiro visto
 try {
@@ -80,5 +83,20 @@ $$('#mapDay button').forEach((b) => {
     });
   };
 });
+
+// da comunidade: as últimas capturas com foto
+if (communityOn() && $('#comHome')) (async () => {
+  try {
+    const rows = (await (await api()).posts({ limit: 24 })).filter((p) => p.fotos?.length).slice(0, 6);
+    if (!rows.length) return;
+    const e = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    $('#comList').innerHTML = rows.map((p) => {
+      const sp = SPOTS.find((s) => s.id === p.pesqueiro);
+      return `<a class="ch-tile" href="comunidade/?p=${p.id}"><img src="${e(photoUrl(p.fotos[0]))}" alt="" loading="lazy">
+        <span><b>${e(p.especie)}${p.maior_cm ? ` · ${p.maior_cm} cm` : ''}</b><small>${e(sp ? sp.name : p.regiao)} · @${e(p.perfil?.nome_utilizador)}</small></span></a>`;
+    }).join('');
+    $('#comHome').hidden = false;
+  } catch { /* sem rede ou sem servidor */ }
+})();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

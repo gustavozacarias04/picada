@@ -93,7 +93,7 @@ const pickerHtml = () => `<dialog id="picker" class="picker" aria-label="Escolhe
 </dialog>`;
 const optionsHtml = (sel) => REGIONS.map((r) => `<optgroup label="${esc(r)}">${SPOTS.filter((s) => s.region === r).map((s) => `<option value="${s.id}"${s.id === sel ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
 
-function layout({ base, title, desc, canonical, body, jsonld, spotId = '', home = false }) {
+function layout({ base, title, desc, canonical, body, jsonld, spotId = '', home = false, script = '', noindex = false }) {
   return `<!doctype html>
 <html lang="pt-PT">
 <head>
@@ -102,7 +102,7 @@ function layout({ base, title, desc, canonical, body, jsonld, spotId = '', home 
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(desc)}">
-  <link rel="canonical" href="${canonical}">
+  <link rel="canonical" href="${canonical}">${noindex ? '<meta name="robots" content="noindex">' : ''}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="${SITE.name}">
   <meta property="og:title" content="${esc(title)}">
@@ -140,7 +140,7 @@ function layout({ base, title, desc, canonical, body, jsonld, spotId = '', home 
   </footer>
   <div class="tip" id="tip" role="tooltip" hidden></div>
   ${spotId ? `<script>window.__SPOT=${JSON.stringify(spotId)}</script>` : ''}
-  <script type="module" src="js/${home ? 'home' : 'app'}.js"></script>
+  <script type="module" src="js/${script || (home ? 'home' : 'app')}.js"></script>
 </body>
 </html>`;
 }
@@ -291,6 +291,10 @@ const homeBody = `<main class="home">
       <span class="o-when"><b>${cap(wdShort(d.ds))} ${dm(d.ds)}</b><small>${tm(d.win)}–${tm(d.win + 2 * H)} · ${({ alta: 'previsão segura', média: 'pode mudar', baixa: 'ainda incerta' })[confLabel(d.conf).txt]}</small></span>
     </a>`).join('')}</div>
   </section>
+  <section class="card com-home" id="comHome" hidden>
+    <div class="sec-head"><h2>${I.users()} Da comunidade</h2><a class="small" href="comunidade/">Ver todas →</a></div>
+    <div class="ch-row" id="comList"></div>
+  </section>
   <details class="card tech-home" id="techHome">
     <summary class="tech-head">
       <span class="th-ic">${I.chart()}</span>
@@ -405,14 +409,14 @@ let capStats = null;
 if (SITE.supabase?.url && SITE.supabase?.anonKey) {
   try {
     const since = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
-    const r = await fetch(`${SITE.supabase.url}/rest/v1/capturas?select=pesqueiro,quantidade,nota_prevista,especie&data=gte.${since}&limit=10000`, { headers: { apikey: SITE.supabase.anonKey, Authorization: `Bearer ${SITE.supabase.anonKey}` } });
+    const r = await fetch(`${SITE.supabase.url}/rest/v1/publicacoes?select=pesqueiro,regiao,quantidade,nota_prevista,especie&data=gte.${since}&limit=10000`, { headers: { apikey: SITE.supabase.anonKey, Authorization: `Bearer ${SITE.supabase.anonKey}` } });
     if (r.ok) {
       const rows = await r.json();
       const bands = [[0, 35], [35, 50], [50, 65], [65, 80], [80, 101]].map(([a, b]) => {
         const q = rows.filter((x) => x.nota_prevista != null && x.nota_prevista >= a && x.nota_prevista < b);
         return { a, b, n: q.length, ok: q.filter((x) => x.quantidade > 0).length };
       });
-      capStats = { n: rows.length, spots: new Set(rows.map((x) => x.pesqueiro)).size, bands };
+      capStats = { n: rows.length, spots: new Set(rows.map((x) => x.pesqueiro || x.regiao)).size, bands };
     }
   } catch (e) { console.warn('! capturas:', e.message); }
 }
@@ -476,7 +480,7 @@ const precBody = `<main>
     ${capStats && capStats.n ? `<p>${capStats.n} saídas registadas em ${capStats.spots} pesqueiros nos últimos 90 dias. Percentagem de saídas com peixe por nota prevista:</p>
       <div class="accbars">${capStats.bands.map((b) => `<div class="accbar"><b>${b.a}–${Math.min(100, b.b - 1)}</b><div class="two"><div>${bar(b.n ? b.ok / b.n : 0, 1, scoreColor(b.a + 5))}<span>${b.n ? pctf(b.ok / b.n) : '—'} · ${b.n}</span></div></div></div>`).join('')}</div>
       <p class="small muted">Se a nota funciona, as barras sobem da esquerda para a direita. Com mais registos, os pesos da nota passam a ser afinados por estes dados.</p>`
-      : '<p>Ainda sem registos suficientes. Cada saída registada — com ou sem peixe — ajuda a medir se a nota acerta. O registo abre no botão «Registar captura» da página de cada pesqueiro.</p>'}
+      : '<p>Ainda sem registos suficientes. Cada saída registada — com ou sem peixe — ajuda a medir se a nota acerta. Publica-as na <a href="comunidade/">Comunidade</a> ou no botão «Publicar» da página de cada pesqueiro.</p>'}
   </section>
   ${ABOUT}
 </main>`;
@@ -489,12 +493,62 @@ await fs.writeFile(path.join(OUT, 'precisao', 'index.html'), layout({
   jsonld: { '@context': 'https://schema.org', '@type': 'WebPage', name: 'Quanto acertamos', url: `${SITE.url}precisao/`, inLanguage: 'pt-PT' },
 }));
 
+
+// ---------- 6b. comunidade: entrar, perfil, feed (o conteúdo vem do servidor, no browser) ----------
+const COMMUNITY = !!(SITE.supabase?.url && SITE.supabase?.anonKey);
+const RULES_HTML = `<section class="card" id="regras"><h2>Regras da comunidade</h2>
+    <ul class="rules-list">
+      <li><b>Só fotos tuas.</b> Publica o que tu apanhaste, com fotos tiradas por ti.</li>
+      <li><b>Respeita a lei.</b> Peixe abaixo do tamanho mínimo ou em defeso não se publica — volta à água. <a href="setubal/">Tamanhos mínimos e regras</a> estão na página de cada pesqueiro.</li>
+      <li><b>Pesqueiros secretos são teus.</b> Podes mostrar só a região. Não insistas com quem não quer dizer onde foi.</li>
+      <li><b>Sem publicidade, insultos ou vendas.</b> Isto é para partilhar pescarias.</li>
+      <li><b>Regista também as saídas sem peixe.</b> É assim que se vê se a nota da Picada acerta.</li>
+    </ul>
+    <p class="small muted">Qualquer pessoa com conta pode denunciar uma publicação. Com 3 denúncias fica escondida até ser revista. Contas que não cumpram as regras podem ser apagadas.</p></section>`;
+const cmPages = [
+  { dir: 'comunidade', script: 'community/page-comunidade', title: `Comunidade — capturas de quem pesca em Portugal | ${SITE.name}`,
+    desc: 'Capturas reais publicadas por pescadores em Portugal: espécie, tamanho, isco, pesqueiro e a nota da Picada para essa hora.',
+    body: `<main class="cm-page">
+  <section class="cm-hero">
+    <div><h1>${I.users()} Comunidade</h1><p class="lead">O que se está a apanhar, onde e com que isco — publicado por quem lá esteve.</p></div>
+    <button class="btn" type="button" id="publish">${I.camera()} Publicar captura</button>
+  </section>
+  <div class="cm-bar" id="cmBar">
+    <select id="fRegiao" aria-label="Região"></select>
+    <select id="fEspecie" aria-label="Espécie"></select>
+  </div>
+  <div class="cm-layout">
+    <div class="cm-main">
+      <section id="one" hidden><div id="oneBox" class="posts-col"></div><p class="small"><a href="comunidade/">Ver todas as capturas →</a></p></section>
+      <div id="feed" class="posts-col"></div>
+      <button class="btn ghost cm-more" type="button" id="more" hidden>Ver mais</button>
+    </div>
+    <aside class="cm-side">
+      <div class="card side-card" id="sideStats"></div>
+      ${RULES_HTML}
+    </aside>
+  </div>
+</main>` },
+  { dir: 'perfil', script: 'community/page-perfil', noindex: true, title: `Perfil | ${SITE.name}`, desc: 'Perfil de pescador na Picada.',
+    body: '<main class="cm-page narrow"><div id="perfil"><div class="skeleton" style="height:260px"></div></div></main>' },
+  { dir: 'entrar', script: 'community/page-entrar', noindex: true, title: `Entrar | ${SITE.name}`, desc: 'Entra na Picada para publicar as tuas capturas.',
+    body: '<main class="cm-page narrow"><section class="card auth" id="entrar"><div class="skeleton" style="height:240px"></div></section></main>' },
+];
+for (const p of cmPages) {
+  await fs.mkdir(path.join(OUT, p.dir), { recursive: true });
+  await fs.writeFile(path.join(OUT, p.dir, 'index.html'), layout({
+    base: '../', home: true, script: p.script, noindex: p.noindex || !COMMUNITY,
+    title: p.title, desc: p.desc, canonical: `${SITE.url}${p.dir}/`, body: p.body,
+    jsonld: { '@context': 'https://schema.org', '@type': 'WebPage', name: p.title, url: `${SITE.url}${p.dir}/`, inLanguage: 'pt-PT' },
+  }));
+}
+
 // ---------- 7. sitemap, robots, 404 ----------
 const iso = new Date(builtAt).toISOString();
 await fs.writeFile(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 <url><loc>${SITE.url}</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>
-<url><loc>${SITE.url}precisao/</loc><lastmod>${iso}</lastmod><changefreq>daily</changefreq><priority>0.5</priority></url>
+<url><loc>${SITE.url}precisao/</loc><lastmod>${iso}</lastmod><changefreq>daily</changefreq><priority>0.5</priority></url>${COMMUNITY ? `<url><loc>${SITE.url}comunidade/</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>0.7</priority></url>` : ''}
 ${spots.map((s) => `<url><loc>${SITE.url}${s.id}/</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>0.8</priority></url>`).join('\n')}
 </urlset>
 `);
