@@ -1,4 +1,4 @@
--- Comunidade da Picada (fase 1): perfis, publicações com fotos, gostos e denúncias.
+-- Comunidade da Picada: perfis, publicações com fotos, gostos, comentários, fórum e denúncias.
 -- Correr UMA vez no Supabase: SQL Editor → New query → colar tudo → Run.
 -- Pode voltar a correr-se sem estragar nada (tudo é "if not exists" / "or replace").
 --
@@ -15,7 +15,7 @@ create table if not exists public.perfis (
   id               uuid primary key references auth.users (id) on delete cascade,
   nome_utilizador  text not null unique
                    check (nome_utilizador ~ '^[a-z0-9_.]{3,20}$')
-                   check (nome_utilizador not in ('admin', 'picada', 'comunidade', 'entrar', 'perfil', 'moderacao', 'suporte', 'ajuda')),
+                   check (nome_utilizador not in ('admin', 'picada', 'comunidade', 'entrar', 'perfil', 'moderacao', 'suporte', 'ajuda', 'forum')),
   nome             text check (char_length(nome) <= 40),
   bio              text check (char_length(bio) <= 300),
   regiao           text check (char_length(regiao) <= 40),
@@ -61,6 +61,7 @@ create table if not exists public.publicacoes (
   isco           text check (char_length(isco) <= 40),
   nota_prevista  smallint check (nota_prevista between 0 and 100),
   gostos         integer not null default 0,
+  comentarios    integer not null default 0,
   denuncias      integer not null default 0,
   oculto         boolean not null default false,
   constraint com_peixe_tem_especie check (quantidade = 0 or especie is not null),
@@ -197,6 +198,228 @@ drop trigger if exists conta_denuncias on public.denuncias;
 create trigger conta_denuncias before insert on public.denuncias
   for each row execute function public.conta_denuncias();
 
+-- ---------------------------------------------------------------- fórum: tópicos
+-- Conversas por secção. Um tópico pode falar de um pesqueiro e/ou de uma espécie:
+-- aparece então na página desse pesqueiro e ao lado das capturas dessa espécie.
+-- "fixo" e "fechado" só se mudam no painel (moderação).
+alter table public.publicacoes add column if not exists comentarios integer not null default 0;
+
+create table if not exists public.topicos (
+  id                bigint generated always as identity primary key,
+  autor             uuid not null default auth.uid() references public.perfis (id) on delete cascade,
+  criado_em         timestamptz not null default now(),
+  seccao            text not null check (seccao in ('conversa', 'tecnicas', 'material', 'pesqueiros', 'saidas', 'regras')),
+  titulo            text not null check (char_length(titulo) between 5 and 120),
+  texto             text not null check (char_length(texto) between 1 and 5000),
+  regiao            text check (char_length(regiao) between 2 and 40),
+  pesqueiro         text check (pesqueiro ~ '^[a-z0-9-]{2,40}$'),
+  especie           text check (char_length(especie) between 1 and 40),
+  fotos             text[] not null default '{}' check (cardinality(fotos) <= 4),
+  respostas         integer not null default 0,
+  ultima_atividade  timestamptz not null default now(),
+  editado_em        timestamptz,
+  denuncias         integer not null default 0,
+  oculto            boolean not null default false,
+  fixo              boolean not null default false,
+  fechado           boolean not null default false
+);
+
+create index if not exists topicos_recentes  on public.topicos (fixo desc, ultima_atividade desc) where not oculto;
+create index if not exists topicos_seccao    on public.topicos (seccao, ultima_atividade desc) where not oculto;
+create index if not exists topicos_pesqueiro on public.topicos (pesqueiro, ultima_atividade desc) where not oculto;
+create index if not exists topicos_especie   on public.topicos (especie, ultima_atividade desc) where not oculto;
+create index if not exists topicos_autor     on public.topicos (autor, criado_em desc);
+
+alter table public.topicos enable row level security;
+
+drop policy if exists "topicos: le visiveis" on public.topicos;
+create policy "topicos: le visiveis" on public.topicos for select to anon, authenticated
+  using (not oculto or autor = (select auth.uid()));
+
+drop policy if exists "topicos: abre os seus" on public.topicos;
+create policy "topicos: abre os seus" on public.topicos for insert to authenticated
+  with check (autor = (select auth.uid()) and public.fotos_validas(fotos, (select auth.uid())));
+
+drop policy if exists "topicos: edita os seus" on public.topicos;
+create policy "topicos: edita os seus" on public.topicos for update to authenticated
+  using (autor = (select auth.uid())) with check (autor = (select auth.uid()));
+
+drop policy if exists "topicos: apaga os seus" on public.topicos;
+create policy "topicos: apaga os seus" on public.topicos for delete to authenticated
+  using (autor = (select auth.uid()));
+
+revoke all on public.topicos from anon, authenticated;
+grant select on public.topicos to anon, authenticated;
+grant insert (autor, seccao, titulo, texto, regiao, pesqueiro, especie, fotos) on public.topicos to authenticated;
+grant update (titulo, texto) on public.topicos to authenticated;
+grant delete on public.topicos to authenticated;
+
+-- limite contra abuso: 10 tópicos por pessoa em 24 h
+create or replace function public.limite_topicos() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if (select count(*) from public.topicos
+      where autor = new.autor and criado_em > now() - interval '24 hours') >= 10 then
+    raise exception 'Chegaste ao limite de 10 tópicos por dia.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists limite_topicos on public.topicos;
+create trigger limite_topicos before insert on public.topicos
+  for each row execute function public.limite_topicos();
+
+-- marca "editado" quando o título ou o texto mudam
+create or replace function public.marca_editado() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.editado_em := now();
+  return new;
+end $$;
+drop trigger if exists marca_editado on public.topicos;
+create trigger marca_editado before update of titulo, texto on public.topicos
+  for each row when (old.titulo is distinct from new.titulo or old.texto is distinct from new.texto)
+  execute function public.marca_editado();
+
+-- ---------------------------------------------------------------- comentários
+-- Servem para as duas coisas: comentar uma captura ou responder num tópico do fórum.
+create table if not exists public.comentarios (
+  id          bigint generated always as identity primary key,
+  autor       uuid not null default auth.uid() references public.perfis (id) on delete cascade,
+  criado_em   timestamptz not null default now(),
+  publicacao  bigint references public.publicacoes (id) on delete cascade,
+  topico      bigint references public.topicos (id) on delete cascade,
+  texto       text not null check (char_length(texto) between 1 and 2000),
+  editado_em  timestamptz,
+  denuncias   integer not null default 0,
+  oculto      boolean not null default false,
+  constraint um_destino check (num_nonnulls(publicacao, topico) = 1)
+);
+
+create index if not exists comentarios_publicacao on public.comentarios (publicacao, id) where publicacao is not null;
+create index if not exists comentarios_topico     on public.comentarios (topico, id) where topico is not null;
+create index if not exists comentarios_autor      on public.comentarios (autor, criado_em desc);
+
+alter table public.comentarios enable row level security;
+
+drop policy if exists "comentarios: le visiveis" on public.comentarios;
+create policy "comentarios: le visiveis" on public.comentarios for select to anon, authenticated
+  using (not oculto or autor = (select auth.uid()));
+
+drop policy if exists "comentarios: escreve os seus" on public.comentarios;
+create policy "comentarios: escreve os seus" on public.comentarios for insert to authenticated
+  with check (autor = (select auth.uid()));
+
+drop policy if exists "comentarios: edita os seus" on public.comentarios;
+create policy "comentarios: edita os seus" on public.comentarios for update to authenticated
+  using (autor = (select auth.uid())) with check (autor = (select auth.uid()));
+
+drop policy if exists "comentarios: apaga os seus" on public.comentarios;
+create policy "comentarios: apaga os seus" on public.comentarios for delete to authenticated
+  using (autor = (select auth.uid()));
+
+revoke all on public.comentarios from anon, authenticated;
+grant select on public.comentarios to anon, authenticated;
+grant insert (autor, publicacao, topico, texto) on public.comentarios to authenticated;
+grant update (texto) on public.comentarios to authenticated;
+grant delete on public.comentarios to authenticated;
+
+drop trigger if exists marca_editado on public.comentarios;
+create trigger marca_editado before update of texto on public.comentarios
+  for each row when (old.texto is distinct from new.texto)
+  execute function public.marca_editado();
+
+-- antes de comentar: o destino tem de estar visível (e o tópico aberto); 60 comentários por dia
+create or replace function public.antes_de_comentar() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare escondido boolean; fechado_ boolean;
+begin
+  if new.publicacao is not null then
+    select oculto into escondido from public.publicacoes where id = new.publicacao;
+    if escondido is null or escondido then raise exception 'Esta publicação já não aceita comentários.'; end if;
+  else
+    select oculto, fechado into escondido, fechado_ from public.topicos where id = new.topico;
+    if escondido is null or escondido then raise exception 'Este tópico já não aceita respostas.'; end if;
+    if fechado_ then raise exception 'Este tópico está fechado.'; end if;
+  end if;
+  if (select count(*) from public.comentarios
+      where autor = new.autor and criado_em > now() - interval '24 hours') >= 60 then
+    raise exception 'Chegaste ao limite de 60 comentários por dia.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists antes_de_comentar on public.comentarios;
+create trigger antes_de_comentar before insert on public.comentarios
+  for each row execute function public.antes_de_comentar();
+
+-- contadores: comentários visíveis de cada captura e respostas de cada tópico
+create or replace function public.conta_comentarios() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare d integer := 0; r record;
+begin
+  if tg_op = 'INSERT' then r := new; d := case when new.oculto then 0 else 1 end;
+  elsif tg_op = 'DELETE' then r := old; d := case when old.oculto then 0 else -1 end;
+  else r := new; d := case when old.oculto = new.oculto then 0 when new.oculto then -1 else 1 end;
+  end if;
+  if d = 0 then return null; end if;
+  if r.publicacao is not null then
+    update public.publicacoes set comentarios = greatest(comentarios + d, 0) where id = r.publicacao;
+  else
+    update public.topicos
+       set respostas = greatest(respostas + d, 0),
+           ultima_atividade = case when tg_op = 'INSERT' then now() else ultima_atividade end
+     where id = r.topico;
+  end if;
+  return null;
+end $$;
+drop trigger if exists conta_comentarios on public.comentarios;
+create trigger conta_comentarios after insert or delete or update of oculto on public.comentarios
+  for each row execute function public.conta_comentarios();
+
+-- ---------------------------------------------------------------- denúncias no fórum
+create table if not exists public.denuncias_forum (
+  id          bigint generated always as identity primary key,
+  topico      bigint references public.topicos (id) on delete cascade,
+  comentario  bigint references public.comentarios (id) on delete cascade,
+  utilizador  uuid not null default auth.uid() references public.perfis (id) on delete cascade,
+  motivo      text not null check (motivo in ('spam', 'ofensivo', 'ilegal', 'falso', 'outro')),
+  criado_em   timestamptz not null default now(),
+  constraint um_alvo check (num_nonnulls(topico, comentario) = 1),
+  unique (topico, utilizador),
+  unique (comentario, utilizador)
+);
+
+alter table public.denuncias_forum enable row level security;
+
+drop policy if exists "denuncias_forum: faz a sua" on public.denuncias_forum;
+create policy "denuncias_forum: faz a sua" on public.denuncias_forum for insert to authenticated
+  with check (utilizador = (select auth.uid()));
+
+revoke all on public.denuncias_forum from anon, authenticated;
+grant insert (topico, comentario, utilizador, motivo) on public.denuncias_forum to authenticated;
+
+create or replace function public.conta_denuncias_forum() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare dono uuid;
+begin
+  dono := case when new.topico is not null
+               then (select autor from public.topicos where id = new.topico)
+               else (select autor from public.comentarios where id = new.comentario) end;
+  if dono = new.utilizador then raise exception 'Não podes denunciar o que tu escreveste.'; end if;
+  if (select count(*) from public.denuncias where utilizador = new.utilizador and criado_em > now() - interval '24 hours')
+   + (select count(*) from public.denuncias_forum where utilizador = new.utilizador and criado_em > now() - interval '24 hours') >= 30 then
+    raise exception 'Demasiadas denúncias hoje.';
+  end if;
+  if new.topico is not null then
+    update public.topicos set denuncias = denuncias + 1, oculto = oculto or denuncias + 1 >= 3 where id = new.topico;
+  else
+    update public.comentarios set denuncias = denuncias + 1, oculto = oculto or denuncias + 1 >= 3 where id = new.comentario;
+  end if;
+  return new;
+end $$;
+drop trigger if exists conta_denuncias_forum on public.denuncias_forum;
+create trigger conta_denuncias_forum before insert on public.denuncias_forum
+  for each row execute function public.conta_denuncias_forum();
+
 -- ---------------------------------------------------------------- fotos (Storage)
 -- Pasta pública "fotos": qualquer pessoa vê; cada pessoa só envia e apaga na sua pasta.
 -- As fotos são reduzidas no telemóvel antes de enviar (máx. ~1600 px, sem dados de localização).
@@ -219,7 +442,8 @@ create policy "fotos: apaga as suas" on storage.objects for delete to authentica
 
 -- ---------------------------------------------------------------- apagar a conta
 -- O site apaga primeiro as fotos da pessoa (pela API de Storage) e depois chama isto,
--- que apaga a conta; o perfil, as publicações, os gostos e as denúncias vão atrás.
+-- que apaga a conta; o perfil, as publicações, os tópicos, os comentários, os gostos e as
+-- denúncias vão atrás.
 create or replace function public.apagar_conta() returns void
 language plpgsql security definer set search_path = '' as $$
 begin

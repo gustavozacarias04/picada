@@ -2,7 +2,7 @@ import { SPOTS, MODES, ALIASES, DEFAULT_SPOT, MAX_DATA_AGE_H, SITE } from './con
 import { MIN_SIZES, PROHIBITED, GENERAL, SRC, AREAS, RULES_CHECKED, spotRules } from './rules.js';
 import { summarize } from './catches.js';
 import { communityOn, api } from './community/backend.js';
-import { showPosts, openComposer, dayScore, niceError } from './community/ui.js';
+import { showPosts, openComposer, dayScore, niceError, topicRow, openTopicComposer } from './community/ui.js';
 import { mountHeader } from './community/header.js';
 import { fetchSources, SOURCE_LIST } from './sources.js';
 import { buildModel, bestIndex } from './model.js';
@@ -455,6 +455,12 @@ function tabCapturas() {
     <div id="capSum"></div>
     <div id="capList" class="posts-col"><div class="skeleton" style="height:220px"></div></div>
     <p class="small"><a href="comunidade/?regiao=${encodeURIComponent(s.region)}">Ver todas as capturas de ${s.region} →</a></p>
+    <div class="cm-spot-head cm-forum-head">
+      <div><b>Conversas sobre ${s.name}</b><small>Perguntas e dicas no fórum sobre este pesqueiro.</small></div>
+      <button class="btn ghost" type="button" id="tpOpen">${I.forum()} Perguntar</button>
+    </div>
+    <div id="tpSpot" class="tp-list"><div class="skeleton" style="height:120px"></div></div>
+    <p class="small"><a href="forum/?pesqueiro=${s.id}">Ver no fórum →</a></p>
   </div>`;
 }
 
@@ -462,6 +468,8 @@ async function loadCommunity() {
   const list = $('#capList'), sum = $('#capSum');
   if (!list) return;
   $('#capOpen').onclick = publish;
+  $('#tpOpen').onclick = () => openTopicComposer({ spot: state.spot });
+  loadSpotTopics();
   try {
     const rows = await (await api()).posts({ spot: state.spot, limit: 20 });
     if (!$('#capList')) return;
@@ -474,6 +482,15 @@ async function loadCommunity() {
       <div><div class="k">Mais apanhado</div><div class="v">${s.species[0] ? s.species[0][0] : '—'}</div></div></div>`;
     await showPosts(list, rows, { compact: true });
   } catch (e) { list.innerHTML = `<p class="muted">Não foi possível carregar as capturas (${niceError(e)}).</p>`; }
+}
+
+async function loadSpotTopics() {
+  const box = $('#tpSpot');
+  try {
+    const rows = await (await api()).topics({ pesqueiro: state.spot, limit: 5 });
+    if (!$('#tpSpot')) return;
+    box.innerHTML = rows.length ? rows.map(topicRow).join('') : `<p class="muted small">Ainda ninguém perguntou nada sobre ${spotObj().name}. Sê o primeiro.</p>`;
+  } catch { box.innerHTML = ''; }
 }
 
 // nota da Picada para a hora da saída (hora a hora quando é este pesqueiro; senão a do dia)

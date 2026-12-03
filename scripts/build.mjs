@@ -501,10 +501,15 @@ const RULES_HTML = `<section class="card" id="regras"><h2>Regras da comunidade</
       <li><b>Só fotos tuas.</b> Publica o que tu apanhaste, com fotos tiradas por ti.</li>
       <li><b>Respeita a lei.</b> Peixe abaixo do tamanho mínimo ou em defeso não se publica — volta à água. <a href="setubal/">Tamanhos mínimos e regras</a> estão na página de cada pesqueiro.</li>
       <li><b>Pesqueiros secretos são teus.</b> Podes mostrar só a região. Não insistas com quem não quer dizer onde foi.</li>
-      <li><b>Sem publicidade, insultos ou vendas.</b> Isto é para partilhar pescarias.</li>
+      <li><b>Sem publicidade, insultos ou vendas.</b> Isto é para partilhar pescarias e ajudar quem pergunta.</li>
+      <li><b>Responde como gostavas que te respondessem.</b> Toda a gente começou por algum lado.</li>
       <li><b>Regista também as saídas sem peixe.</b> É assim que se vê se a nota da Picada acerta.</li>
     </ul>
-    <p class="small muted">Qualquer pessoa com conta pode denunciar uma publicação. Com 3 denúncias fica escondida até ser revista. Contas que não cumpram as regras podem ser apagadas.</p></section>`;
+    <p class="small muted">Qualquer pessoa com conta pode denunciar uma publicação, um tópico ou um comentário. Com 3 denúncias deixa de aparecer até alguém rever. Contas que não cumpram as regras podem ser apagadas.</p></section>`;
+const cmTabs = (on) => `<nav class="cm-tabs" aria-label="Comunidade">
+    <a href="comunidade/" ${on === 'c' ? 'aria-current="page"' : ''}>${I.camera()} Capturas</a>
+    <a href="forum/" ${on === 'f' ? 'aria-current="page"' : ''}>${I.forum()} Fórum</a>
+  </nav>`;
 const cmPages = [
   { dir: 'comunidade', script: 'community/page-comunidade', title: `Comunidade — capturas de quem pesca em Portugal | ${SITE.name}`,
     desc: 'Capturas reais publicadas por pescadores em Portugal: espécie, tamanho, isco, pesqueiro e a nota da Picada para essa hora.',
@@ -513,6 +518,7 @@ const cmPages = [
     <div><h1>${I.users()} Comunidade</h1><p class="lead">O que se está a apanhar, onde e com que isco — publicado por quem lá esteve.</p></div>
     <button class="btn" type="button" id="publish">${I.camera()} Publicar captura</button>
   </section>
+  ${cmTabs('c')}
   <div class="cm-bar" id="cmBar">
     <select id="fRegiao" aria-label="Região"></select>
     <select id="fEspecie" aria-label="Espécie"></select>
@@ -525,6 +531,23 @@ const cmPages = [
     </div>
     <aside class="cm-side">
       <div class="card side-card" id="sideStats"></div>
+      <div class="card side-card" id="sideForum"></div>
+      ${RULES_HTML}
+    </aside>
+  </div>
+</main>` },
+  { dir: 'forum', script: 'community/page-forum', title: `Fórum de pesca — perguntas, dicas e saídas | ${SITE.name}`,
+    desc: 'Fórum de pesca em Portugal: técnicas e iscos, pesqueiros e condições do mar, material, leis e saídas em grupo.',
+    body: `<main class="cm-page">
+  <section class="cm-hero">
+    <div><h1>${I.forum()} Fórum</h1><p class="lead">Perguntas, dicas e conversas entre quem pesca em Portugal.</p></div>
+    <button class="btn" type="button" id="newTopic">${I.plus()} Novo tópico</button>
+  </section>
+  ${cmTabs('f')}
+  <div class="cm-layout">
+    <div class="cm-main" id="forum"><div class="skeleton" style="height:320px"></div></div>
+    <aside class="cm-side">
+      <div class="card side-card" id="secs"></div>
       ${RULES_HTML}
     </aside>
   </div>
@@ -548,7 +571,7 @@ const iso = new Date(builtAt).toISOString();
 await fs.writeFile(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 <url><loc>${SITE.url}</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>
-<url><loc>${SITE.url}precisao/</loc><lastmod>${iso}</lastmod><changefreq>daily</changefreq><priority>0.5</priority></url>${COMMUNITY ? `<url><loc>${SITE.url}comunidade/</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>0.7</priority></url>` : ''}
+<url><loc>${SITE.url}precisao/</loc><lastmod>${iso}</lastmod><changefreq>daily</changefreq><priority>0.5</priority></url>${COMMUNITY ? ['comunidade', 'forum'].map((d) => `<url><loc>${SITE.url}${d}/</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>0.7</priority></url>`).join('') : ''}
 ${spots.map((s) => `<url><loc>${SITE.url}${s.id}/</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>0.8</priority></url>`).join('\n')}
 </urlset>
 `);

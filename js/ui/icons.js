@@ -54,6 +54,12 @@ export const I = {
   mail: s('<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>'),
   edit: s('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'),
   ruler: s('<path d="M3.5 15.5 15.5 3.5l5 5-12 12z"/><path d="m7.5 11.5 2 2M10.5 8.5l2 2M13.5 5.5l2 2"/>'),
+  chat: s('<path d="M20 12a7.5 7.5 0 0 1-11 6.6L4 20l1.4-4.5A7.5 7.5 0 1 1 20 12z"/>'),
+  forum: s('<path d="M15.5 9.5a6 6 0 0 1-8.6 5.4L3 16l1.1-3.5a6 6 0 1 1 11.4-3z"/><path d="M10.5 17.6a6 6 0 0 0 7.6 1.3L21 20l-.9-3a6 6 0 0 0-2.6-8.3"/>'),
+  thumbtack: s('<path d="M9 3.5h6l-1 5 3.5 3.5h-11L10 8.5z"/><path d="M12 12v8.5"/>'),
+  lock: s('<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>'),
+  reply: s('<path d="M9.5 6 4 11.5 9.5 17"/><path d="M4 11.5h10a6 6 0 0 1 6 6V19"/>'),
+  send: s('<path d="M21 3 10.5 13.5"/><path d="M21 3 14.5 21l-4-7.5L3 9.5z"/>'),
 };
 
 /** Logótipo da Google (obrigatório no botão "Continuar com Google"). */

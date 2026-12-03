@@ -1,6 +1,6 @@
 # Ligar a Comunidade (Supabase)
 
-A comunidade (perfis, publicações com fotos, gostos e denúncias) já está no site, mas escondida.
+A comunidade (perfis, publicações com fotos, comentários, fórum, gostos e denúncias) já está no site, mas escondida.
 Aparece sozinha quando o `SITE.supabase` em `js/config.js` tiver o URL e a chave pública.
 Leva uns 20 minutos, quase tudo cliques.
 
@@ -52,10 +52,18 @@ supabase: { url: 'https://xxxx.supabase.co', anonKey: 'a-chave-publica' },
 Também podes mandar-mos e eu ponho-os e publico.
 
 ## Moderação
-- No painel, **Table Editor → publicacoes** mostra tudo. Uma publicação com 3 denúncias fica com `oculto = true`.
+No painel, o **Table Editor** mostra tudo:
+- **publicacoes** (capturas), **topicos** (fórum) e **comentarios** (comentários nas capturas e respostas no fórum).
+- Qualquer uma destas com 3 denúncias de pessoas diferentes fica com `oculto = true` e deixa de aparecer.
 - Para a voltar a mostrar, põe `oculto = false` e `denuncias = 0`. Para a tirar de vez, apaga a linha.
-- Para ver as denúncias e os motivos, abre a tabela **denuncias**.
-- Para apagar uma conta, vai a **Authentication → Users → Delete user**. Apaga também o perfil e as publicações.
+- Os motivos das denúncias estão nas tabelas **denuncias** (capturas) e **denuncias_forum** (tópicos e comentários).
+
+Só no painel:
+- **Fixar um tópico** no topo do fórum (por exemplo, regras ou boas-vindas): em **topicos**, põe `fixo = true`.
+- **Fechar um tópico** a novas respostas: põe `fechado = true`.
+
+Limites contra abuso, por pessoa e por dia: 20 publicações, 10 tópicos, 60 comentários e 30 denúncias.
+- Para apagar uma conta, vai a **Authentication → Users → Delete user**. Apaga também o perfil, as publicações, os tópicos e os comentários.
 
 ## Custos
 O plano grátis dá:

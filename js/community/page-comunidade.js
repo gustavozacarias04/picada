@@ -5,7 +5,7 @@ import { I } from '../ui/icons.js';
 import { initPicker } from '../ui/picker.js';
 import { api, communityOn } from './backend.js';
 import { mountHeader } from './header.js';
-import { $, esc, showPosts, openComposer, spotById, niceError, cacheMe } from './ui.js';
+import { $, esc, showPosts, openComposer, spotById, niceError, cacheMe, commentsBlock } from './ui.js';
 
 initPicker(null);
 mountHeader();
@@ -32,9 +32,28 @@ async function start() {
     const p = await A.post(pid).catch(() => null);
     const one = $('#one');
     one.hidden = false;
-    if (p) { await showPosts($('#oneBox'), [p]); } else $('#oneBox').innerHTML = '<p class="muted">Esta publicação já não existe ou foi escondida.</p>';
+    if (p) {
+      one.classList.add('with-cmts');
+      await showPosts($('#oneBox'), [p]);
+      $('#oneBox').insertAdjacentHTML('afterend', '<div class="card" id="oneCmts"></div>');
+      commentsBlock($('#oneCmts'), { post: p.id });
+    } else $('#oneBox').innerHTML = '<p class="muted">Esta publicação já não existe ou foi escondida.</p>';
   }
+  sideForum();
   await load();
+}
+
+// coluna ao lado: conversas no fórum (da mesma espécie ou região, se houver filtro)
+async function sideForum() {
+  const box = $('#sideForum');
+  try {
+    const by = filt.especie ? { especie: filt.especie } : filt.regiao ? { regiao: filt.regiao } : {};
+    let rows = await A.topics({ ...by, limit: 5 });
+    if (!rows.length && Object.keys(by).length) rows = await A.topics({ limit: 5 });
+    box.innerHTML = `<h3>${I.forum()} No fórum</h3>
+      ${rows.length ? `<div class="side-list">${rows.map((t) => `<a href="forum/?t=${t.id}"><span>${esc(t.titulo)}</span><b>${t.respostas}</b></a>`).join('')}</div>` : '<p class="small muted">Ainda sem tópicos.</p>'}
+      <p class="small" style="margin:8px 0 0"><a href="forum/${filt.especie ? '?especie=' + encodeURIComponent(filt.especie) : ''}">Ir ao fórum →</a></p>`;
+  } catch { box.innerHTML = ''; }
 }
 
 function setFilter(k, v) {
@@ -44,6 +63,7 @@ function setFilter(k, v) {
   for (const [a, b] of Object.entries(filt)) if (b) u.searchParams.set(a, b);
   history.replaceState(null, '', u);
   $('#one').hidden = true;
+  sideForum();
   load();
 }
 

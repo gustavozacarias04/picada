@@ -4,13 +4,13 @@ import { I } from '../ui/icons.js';
 import { initPicker } from '../ui/picker.js';
 import { api, communityOn, photoUrl } from './backend.js';
 import { mountHeader } from './header.js';
-import { $, $$, esc, avatar, nameOf, cacheMe, niceError, toast, shrink, spotById, openComposer, openPostDialog, loginUrl } from './ui.js';
+import { $, $$, esc, avatar, nameOf, cacheMe, niceError, toast, shrink, spotById, openComposer, openPostDialog, loginUrl, topicRow } from './ui.js';
 
 initPicker(null);
 mountHeader();
 const box = $('#perfil');
 const u = new URLSearchParams(location.search).get('u');
-let A, me, prof, posts = [];
+let A, me, prof, posts = [], topics = [];
 
 async function start() {
   if (!communityOn()) { box.innerHTML = '<p class="muted">A comunidade ainda não abriu.</p>'; return; }
@@ -22,7 +22,7 @@ async function start() {
   prof = await A.profileByName(u);
   if (!prof) { box.innerHTML = `<section class="card"><h1>Perfil não encontrado</h1><p class="muted">Não existe ninguém com o nome @${esc(u)}.</p><a class="btn" href="comunidade/">Ver a comunidade</a></section>`; return; }
   document.title = `${nameOf(prof)} (@${prof.nome_utilizador}) | Picada`;
-  posts = await A.posts({ author: prof.id, limit: 60 });
+  [posts, topics] = await Promise.all([A.posts({ author: prof.id, limit: 60 }), A.topics({ author: prof.id, limit: 10 }).catch(() => [])]);
   render();
 }
 
@@ -51,9 +51,10 @@ function render() {
           <p class="small muted">Na Picada desde ${since}</p></div></div>
       ${mine ? `<div class="pf-btns"><button class="btn" type="button" id="pub">${I.camera()} Publicar captura</button><button class="btn ghost" type="button" id="edit">${I.edit()} Editar perfil</button><button class="btn ghost" type="button" id="out">${I.logout()} Sair</button></div>` : ''}
       <div class="pf-stats">
-        <div><b>${s.n}</b><span>publicações</span></div>
-        <div><b>${s.peixes}</b><span>peixes</span></div>
-        <div><b>${s.especies}</b><span>espécies</span></div>
+        <div><b>${s.n}</b><span>${s.n === 1 ? 'publicação' : 'publicações'}</span></div>
+        <div><b>${topics.length}${topics.length >= 10 ? '+' : ''}</b><span>${topics.length === 1 ? 'tópico' : 'tópicos'}</span></div>
+        <div><b>${s.peixes}</b><span>${s.peixes === 1 ? 'peixe' : 'peixes'}</span></div>
+        <div><b>${s.especies}</b><span>${s.especies === 1 ? 'espécie' : 'espécies'}</span></div>
         <div><b>${s.big ? s.big.maior_cm + ' cm' : '—'}</b><span>${s.big ? 'maior: ' + esc(s.big.especie.toLowerCase()) : 'maior captura'}</span></div>
       </div>
       ${s.spots.length || s.top.length ? `<div class="pf-links">
@@ -65,7 +66,11 @@ function render() {
       <div class="sec-head"><h2>Capturas</h2></div>
       ${posts.length ? `<div class="pf-grid">${posts.map((p) => tile(p)).join('')}</div>`
         : `<p class="muted">${mine ? 'Ainda não publicaste nada. A primeira captura fica aqui.' : 'Ainda sem publicações.'}</p>`}
-    </section>`;
+    </section>
+    ${topics.length || mine ? `<section class="card">
+      <div class="sec-head"><h2>No fórum</h2>${mine ? '<a class="small" href="forum/">Ir ao fórum →</a>' : ''}</div>
+      ${topics.length ? `<div class="tp-list">${topics.map(topicRow).join('')}</div>` : '<p class="muted">Ainda não abriste nenhum tópico. Tens uma dúvida? Pergunta no <a href="forum/">fórum</a>.</p>'}
+    </section>` : ''}`;
   $$('.pf-tile', box).forEach((t) => { t.onclick = () => openPostDialog(posts.find((p) => p.id === +t.dataset.id)); });
   if (mine) {
     $('#pub').onclick = () => openComposer({ onDone: (p) => { posts.unshift(p); render(); } });

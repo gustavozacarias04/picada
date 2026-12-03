@@ -10,7 +10,7 @@ export function mountHeader() {
   const top = document.querySelector('.top-in');
   if (!top || top.querySelector('.acct')) return;
   const here = location.pathname;
-  top.querySelector('.pick')?.insertAdjacentHTML('beforebegin', `<a class="top-link ${/\/comunidade\/$/.test(here) ? 'on' : ''}" href="comunidade/">${I.users()}<span>Comunidade</span></a>`);
+  top.querySelector('.pick')?.insertAdjacentHTML('beforebegin', `<a class="top-link ${/\/(comunidade|forum)\/$/.test(here) ? 'on' : ''}" href="comunidade/">${I.users()}<span>Comunidade</span></a>`);
   top.insertAdjacentHTML('beforeend', '<a class="acct" href="entrar/"></a>');
   const draw = () => {
     const a = top.querySelector('.acct');
