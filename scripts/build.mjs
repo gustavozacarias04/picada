@@ -14,6 +14,8 @@ import { buildModel, bestIndex } from '../js/model.js';
 import { tm, wdShort, wdLong, dm, dml, dt, n0, n1, label, scoreColor, cap, confLabel } from '../js/ui/format.js';
 import { spotRules, AREAS, RULES_CHECKED } from '../js/rules.js';
 import { I } from '../js/ui/icons.js';
+import { SPECIES, guideSlug } from '../js/species.js';
+import { DICAS, CATS, DICAS_REVISTO } from './dicas.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, '_site');
@@ -136,7 +138,7 @@ function layout({ base, title, desc, canonical, body, jsonld, spotId = '', home 
   <footer>
     Dados: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) com modelos ECMWF, Météo-France, DWD, Met Office, NOAA, ECCC e JMA ·
     <a href="https://www.ipma.pt/" target="_blank" rel="noopener">IPMA</a> (dados abertos) · Sol e lua calculados no dispositivo.<br>
-    <a href="precisao/">Quanto acertamos</a> · Previsões indicativas para pesca desportiva — não servem para navegação.
+    <a href="dicas/">Dicas de pesca</a> · <a href="precisao/">Quanto acertamos</a> · Previsões indicativas para pesca desportiva — não servem para navegação.
   </footer>
   <div class="tip" id="tip" role="tooltip" hidden></div>
   ${spotId ? `<script>window.__SPOT=${JSON.stringify(spotId)}</script>` : ''}
@@ -203,6 +205,8 @@ for (const s of spots) {
       <ol class="species-list">${best.species.filter((x) => !x.defeso).slice(0, 4).map((x) => `<li><b>${x.name}</b> — nota ${x.score}, melhor janela ${tm(x.best?.t)}–${tm(x.best ? x.best.t + 2 * H : null)}. Tamanho mínimo ${x.min}.</li>`).join('')}</ol>` : ''}
       ${restrictText(s, best)}
       </details>
+      <h2>Dicas para pescar aqui</h2>
+      <p class="near">${[...(best ? best.species.filter((x) => !x.defeso).slice(0, 3) : SPECIES.slice(0, 3)).map((x) => `<a href="dicas/${guideSlug(x.id)}/">Como pescar ${esc(x.name.toLowerCase())}</a>`), '<a href="dicas/melhor-mare-para-pescar/">Melhor maré para pescar</a>', '<a href="dicas/melhor-hora-para-pescar/">Melhor hora para pescar</a>'].join(' · ')}</p>
       <h2>Outros pesqueiros perto</h2>
       <p class="near">${near.map((x) => `<a href="${x.id}/">${esc(x.name)}</a>`).join(' · ')}</p>
     </section>
@@ -294,6 +298,10 @@ const homeBody = `<main class="home">
   <section class="card com-home" id="comHome" hidden>
     <div class="sec-head"><h2>${I.users()} Da comunidade</h2><a class="small" href="comunidade/">Ver todas →</a></div>
     <div class="ch-row" id="comList"></div>
+  </section>
+  <section class="card dicas-home">
+    <div class="sec-head"><h2>${I.hook()} Dicas de pesca</h2><a class="small" href="dicas/">Ver todas →</a></div>
+    <div class="dh-chips">${DICAS.filter((g) => g.cat !== 'especie').slice(0, 4).concat(DICAS.filter((g) => g.cat === 'especie').slice(0, 4)).map((g) => `<a class="chip-l" href="dicas/${g.slug}/">${esc(g.title)}</a>`).join('')}</div>
   </section>
   <details class="card tech-home" id="techHome">
     <summary class="tech-head">
@@ -566,6 +574,85 @@ for (const p of cmPages) {
   }));
 }
 
+// ---------- 6c. dicas: /dicas/ e uma página por tema ----------
+// Conteúdo em scripts/dicas.mjs. Nas espécies junta os pesqueiros onde a nota está melhor esta semana.
+const catName = Object.fromEntries(CATS.map((c) => [c.id, c.name]));
+const spBest = (spId) => {
+  const out = [];
+  for (const s of spots) {
+    const days = results.get(s.id)?.model?.days || [];
+    let b = null;
+    for (const d of days) {
+      if (d.past) continue;
+      const x = d.species?.find((y) => y.id === spId);
+      if (x && !x.defeso && (!b || x.score > b.score)) b = { s, d, score: x.score, t: x.best?.t };
+    }
+    if (b) out.push(b);
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 6);
+};
+const srcHtml = (g) => `<details class="more g-src"><summary>Fontes (${g.src.length}) e como escolhemos</summary>
+      <p class="small">Lemos fóruns e Reddit portugueses, espanhóis e britânicos, guias de pesca e fontes oficiais. Só entra o que aparece em <b>pelo menos 3 fontes independentes</b> sem ser contrariado. O que divide os pescadores fica em «Onde não há acordo». O texto é nosso; as regras e tamanhos vêm da DGRM.</p>
+      <ol class="small">${g.src.map(([n, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener nofollow">${esc(n)}</a></li>`).join('')}</ol></details>`;
+for (const g of DICAS) {
+  const url = `${SITE.url}dicas/${g.slug}/`;
+  const best = g.sp ? spBest(g.sp) : [];
+  const sp = g.sp && SPECIES.find((x) => x.id === g.sp);
+  const related = DICAS.filter((x) => x !== g && x.cat === g.cat).slice(0, 4)
+    .concat(g.cat === 'especie' ? DICAS.filter((x) => ['melhor-mare-para-pescar', 'melhor-isco-para-pesca-no-mar'].includes(x.slug)) : DICAS.filter((x) => x.cat === 'especie').slice(0, 3));
+  const body = `<main class="guide">
+    <nav class="crumbs" aria-label="Navegação"><a href="./">Início</a> <span>›</span> <a href="dicas/">Dicas</a> <span>›</span> <a href="dicas/#${g.cat}">${esc(catName[g.cat])}</a></nav>
+    <article class="card g-art">
+      <h1>${esc(g.title)}</h1>
+      <div class="g-short"><span class="g-k">${I.star()} Resposta curta</span><p>${g.short}</p></div>
+      ${g.sections.map(([h, html]) => `<h2>${esc(h)}</h2>${html}`).join('\n      ')}
+      ${g.safety ? `<div class="warnbox lv2">${I.alert()}<div>${g.safety}</div></div>` : ''}
+      ${g.nodeal ? `<div class="g-box g-nodeal"><h2>Onde não há acordo</h2><p>${g.nodeal}</p></div>` : ''}
+      ${g.picada || best.length ? `<div class="g-box g-picada"><h2>${I.chart()} Com a Picada</h2>${g.picada ? `<p>${g.picada}</p>` : ''}
+        ${best.length ? `<h3>Onde ${esc(sp.name.toLowerCase())} está melhor nos próximos dias</h3>
+        <div class="opps">${best.map(({ s, d, score, t }) => `<a class="opp" href="${s.id}/" style="--c:${scoreColor(score)}"><span class="o-score">${score}</span><span class="o-main"><b>${esc(s.name)}</b><small>${esc(s.region)}</small></span><span class="o-when"><b>${cap(wdShort(d.ds))} ${dm(d.ds)}</b><small>${t ? `${tm(t)}–${tm(t + 2 * H)}` : ''}</small></span></a>`).join('')}</div>
+        <p class="small muted">Nota da espécie (0–100) para a melhor janela de 2 h. Atualizado ${dt(builtAt)}.</p>` : ''}</div>` : ''}
+      <h2>Perguntas frequentes</h2>
+      <div class="g-faq">${g.faq.map(([q, a]) => `<details class="more"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>
+      ${srcHtml(g)}
+      <p class="small muted g-rev">Revisto a ${DICAS_REVISTO}. Dicas gerais: cada pesqueiro tem as suas manhas. Confirma sempre as regras na DGRM.</p>
+    </article>
+    <section class="card g-rel"><h2>Mais dicas</h2><div class="dh-chips">${related.map((x) => `<a class="chip-l" href="dicas/${x.slug}/">${esc(x.title)}</a>`).join('')}</div></section>
+  </main>`;
+  const jsonld = { '@context': 'https://schema.org', '@graph': [
+    { '@type': 'Article', headline: g.title, description: g.desc, url, inLanguage: 'pt-PT', dateModified: '2026-12-03', datePublished: '2026-12-03',
+      author: { '@type': 'Organization', name: SITE.name, url: SITE.url }, publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+      ...(sp ? { about: { '@type': 'Thing', name: sp.name, alternateName: sp.sci } } : {}) },
+    { '@type': 'FAQPage', mainEntity: g.faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+    { '@type': 'BreadcrumbList', itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Início', item: SITE.url },
+      { '@type': 'ListItem', position: 2, name: 'Dicas', item: `${SITE.url}dicas/` },
+      { '@type': 'ListItem', position: 3, name: g.title, item: url }] },
+  ] };
+  await fs.mkdir(path.join(OUT, 'dicas', g.slug), { recursive: true });
+  await fs.writeFile(path.join(OUT, 'dicas', g.slug, 'index.html'), layout({
+    base: '../../', home: true, title: `${g.seo} | ${SITE.name}`, desc: g.desc, canonical: url, body, jsonld }));
+}
+const dicasBody = `<main class="guide">
+  <nav class="crumbs" aria-label="Navegação"><a href="./">Início</a> <span>›</span> <span>Dicas</span></nav>
+  <section class="card g-art g-index">
+    <h1>${I.hook()} Dicas de pesca</h1>
+    <p class="lead">O que os pescadores portugueses (e não só) repetem uns aos outros: lemos fóruns, Reddit, guias e fontes oficiais e ficámos só com o que é <b>consistente entre várias pessoas</b>. Onde não há acordo, dizemos.</p>
+    ${CATS.map((c) => `<h2 id="${c.id}">${esc(c.name)}</h2><p class="muted small">${esc(c.lead)}</p>
+    <div class="g-list">${DICAS.filter((g) => g.cat === c.id).map((g) => `<a class="g-item" href="dicas/${g.slug}/"><b>${esc(g.title)}</b><small>${esc(g.desc)}</small></a>`).join('')}</div>`).join('')}
+    <details class="more g-src"><summary>Como escolhemos estas dicas</summary>
+      <p class="small">Só entra uma dica se aparecer em <b>pelo menos 3 fontes independentes</b> (pessoas, fóruns ou sites diferentes) sem ser contrariada. Fóruns e Reddit portugueses primeiro, porque são as nossas espécies e a nossa costa; fóruns espanhóis e britânicos para as técnicas; DGRM para regras e tamanhos. Opiniões de uma só pessoa ficam de fora. O texto é escrito por nós e cada página lista as fontes.</p></details>
+    <p class="small muted">Revisto a ${DICAS_REVISTO}.</p>
+  </section>
+</main>`;
+await fs.writeFile(path.join(OUT, 'dicas', 'index.html'), layout({
+  base: '../', home: true, title: `Dicas de pesca: marés, iscos, técnicas e espécies | ${SITE.name}`,
+  desc: 'Dicas de pesca em Portugal confirmadas por muitos pescadores: como pescar robalo, sargo, dourada, choco e lula, melhor maré e hora, iscos e montagens.',
+  canonical: `${SITE.url}dicas/`, body: dicasBody,
+  jsonld: { '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Dicas de pesca', url: `${SITE.url}dicas/`, inLanguage: 'pt-PT',
+    hasPart: DICAS.map((g) => ({ '@type': 'Article', headline: g.title, url: `${SITE.url}dicas/${g.slug}/` })) },
+}));
+
 // ---------- 7. sitemap, robots, 404 ----------
 const iso = new Date(builtAt).toISOString();
 await fs.writeFile(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
@@ -573,6 +660,8 @@ await fs.writeFile(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding=
 <url><loc>${SITE.url}</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>1.0</priority></url>
 <url><loc>${SITE.url}precisao/</loc><lastmod>${iso}</lastmod><changefreq>daily</changefreq><priority>0.5</priority></url>${COMMUNITY ? ['comunidade', 'forum'].map((d) => `<url><loc>${SITE.url}${d}/</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>0.7</priority></url>`).join('') : ''}
 ${spots.map((s) => `<url><loc>${SITE.url}${s.id}/</loc><lastmod>${iso}</lastmod><changefreq>hourly</changefreq><priority>0.8</priority></url>`).join('\n')}
+<url><loc>${SITE.url}dicas/</loc><lastmod>${iso}</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>
+${DICAS.map((g) => `<url><loc>${SITE.url}dicas/${g.slug}/</loc><lastmod>${iso}</lastmod><changefreq>daily</changefreq><priority>0.7</priority></url>`).join('\n')}
 </urlset>
 `);
 await fs.writeFile(path.join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${SITE.url}sitemap.xml\n`);

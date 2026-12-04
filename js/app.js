@@ -6,6 +6,7 @@ import { showPosts, openComposer, dayScore, niceError, topicRow, openTopicCompos
 import { mountHeader } from './community/header.js';
 import { fetchSources, SOURCE_LIST } from './sources.js';
 import { buildModel, bestIndex } from './model.js';
+import { guideSlug } from './species.js';
 import { IPMA_WEATHER, IPMA_WIND, LEVEL_PT } from './consensus.js';
 import { I, windArrow, moonSvg, weatherIcon } from './ui/icons.js';
 import { tideChart, windChart, waveChart, CW, L, R } from './ui/charts.js';
@@ -415,7 +416,7 @@ function tabEspecies(d) {
         <span class="sp-score">${sp.defeso ? '—' : sp.score}</span></div>
       <div class="fb"><i style="width:${sp.score}%"></i></div>
       <div class="sp-meta"><span>${I.clock()} ${sp.defeso ? 'Proibida' : 'Melhor hora <b>' + winTxt(sp.best) + '</b>'}</span><span>${I.scale()} Mínimo <b>${sp.min}</b></span></div>
-      <details ${top.includes(sp.id) ? 'open' : ''}><summary>Como pescar</summary><p>${sp.how}</p></details>
+      <details ${top.includes(sp.id) ? 'open' : ''}><summary>Como pescar</summary><p>${sp.how}</p><p><a class="g-more" href="dicas/${guideSlug(sp.id)}/">Guia completo: como pescar ${sp.name.toLowerCase()} →</a></p></details>
     </div>`).join('')}</div>
     <p class="small muted">A nota de cada espécie junta a época do ano, a hora em que come melhor, a maré e o mar de que gosta e a temperatura da água. São regras práticas, não garantias.</p>
   </div>`;

@@ -52,6 +52,9 @@ export const SPECIES = [
     how: 'À boia com engodo em portos, estuários e rias calmas. Iscos: pão, massa, sardinha moída.' },
 ];
 
+/** Endereço da página de dicas da espécie (dicas/<slug>/). */
+export const guideSlug = (id) => (id === 'cavala' ? 'como-pescar-cavala-e-carapau' : `como-pescar-${id}`);
+
 const fitRange = (x, [lo, hi], soft) => (x == null ? 0.8 : x < lo ? clamp(1 - (lo - x) / soft) : x > hi ? clamp(1 - (x - hi) / soft) : 1);
 
 /** Nota (0–100) de cada espécie num dia, com a melhor janela de 2 h e o porquê. */
