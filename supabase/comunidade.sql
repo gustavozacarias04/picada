@@ -1,4 +1,4 @@
--- Comunidade da Picada: perfis, publicações com fotos, gostos, comentários, fórum e denúncias.
+-- Comunidade da Picada: perfis, publicações com fotos, gostos, comentários, fórum, notificações e denúncias.
 -- Correr UMA vez no Supabase: SQL Editor → New query → colar tudo → Run.
 -- Pode voltar a correr-se sem estragar nada (tudo é "if not exists" / "or replace").
 --
@@ -419,6 +419,104 @@ end $$;
 drop trigger if exists conta_denuncias_forum on public.denuncias_forum;
 create trigger conta_denuncias_forum before insert on public.denuncias_forum
   for each row execute function public.conta_denuncias_forum();
+
+-- ---------------------------------------------------------------- notificações
+-- Avisam quando alguém comenta uma captura tua, responde a um tópico teu, te menciona
+-- com @nome ou gosta de uma captura tua. Criadas só pelo servidor (gatilhos abaixo);
+-- cada pessoa só vê, marca como lidas e apaga as suas. Apagam-se sozinhas ao fim de 90 dias.
+create table if not exists public.notificacoes (
+  id            bigint generated always as identity primary key,
+  destinatario  uuid not null references public.perfis (id) on delete cascade,
+  ator          uuid not null references public.perfis (id) on delete cascade,
+  tipo          text not null check (tipo in ('comentario', 'resposta', 'mencao', 'gosto')),
+  publicacao    bigint references public.publicacoes (id) on delete cascade,
+  topico        bigint references public.topicos (id) on delete cascade,
+  comentario    bigint references public.comentarios (id) on delete cascade,
+  criado_em     timestamptz not null default now(),
+  lida          boolean not null default false
+);
+create index if not exists notificacoes_destinatario on public.notificacoes (destinatario, id desc);
+create index if not exists notificacoes_por_ler on public.notificacoes (destinatario) where not lida;
+-- um gosto só avisa uma vez, mesmo que a pessoa tire e volte a pôr
+create unique index if not exists notificacoes_gosto_unico on public.notificacoes (destinatario, ator, publicacao) where tipo = 'gosto';
+
+alter table public.notificacoes enable row level security;
+
+drop policy if exists "notificacoes: le as suas" on public.notificacoes;
+create policy "notificacoes: le as suas" on public.notificacoes for select to authenticated
+  using (destinatario = (select auth.uid()));
+drop policy if exists "notificacoes: marca as suas" on public.notificacoes;
+create policy "notificacoes: marca as suas" on public.notificacoes for update to authenticated
+  using (destinatario = (select auth.uid())) with check (destinatario = (select auth.uid()));
+drop policy if exists "notificacoes: apaga as suas" on public.notificacoes;
+create policy "notificacoes: apaga as suas" on public.notificacoes for delete to authenticated
+  using (destinatario = (select auth.uid()));
+
+revoke all on public.notificacoes from anon, authenticated;
+grant select, delete on public.notificacoes to authenticated;
+grant update (lida) on public.notificacoes to authenticated;
+
+create or replace function public.notifica(dest uuid, quem uuid, tipo_ text, pub bigint, top bigint, com bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if dest is null or dest = quem then return; end if;
+  insert into public.notificacoes (destinatario, ator, tipo, publicacao, topico, comentario)
+  values (dest, quem, tipo_, pub, top, com) on conflict do nothing;
+  delete from public.notificacoes where destinatario = dest and criado_em < now() - interval '90 days';
+end $$;
+revoke all on function public.notifica(uuid, uuid, text, bigint, bigint, bigint) from public, anon, authenticated;
+
+-- quem foi mencionado com @nome num texto (no máximo 5 por texto, contra abusos)
+create or replace function public.mencoes(t text) returns setof uuid
+language sql stable set search_path = '' as $$
+  select p.id from public.perfis p
+  -- "@duarte." no fim de uma frase: experimenta também sem os pontos finais
+  where p.nome_utilizador in (select x from regexp_matches(t, '(?:^|[\s(])@([a-z0-9_.]{3,20})', 'g') as m,
+                              lateral (values (m[1]), (rtrim(m[1], '.'))) as v(x))
+  limit 5
+$$;
+revoke all on function public.mencoes(text) from public, anon, authenticated;
+
+create or replace function public.notifica_comentario() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare dono uuid; m uuid;
+begin
+  dono := case when new.publicacao is not null
+               then (select autor from public.publicacoes where id = new.publicacao)
+               else (select autor from public.topicos where id = new.topico) end;
+  perform public.notifica(dono, new.autor, case when new.publicacao is not null then 'comentario' else 'resposta' end,
+                          new.publicacao, new.topico, new.id);
+  for m in select * from public.mencoes(new.texto) loop
+    if m is distinct from dono then perform public.notifica(m, new.autor, 'mencao', new.publicacao, new.topico, new.id); end if;
+  end loop;
+  return null;
+end $$;
+drop trigger if exists notifica_comentario on public.comentarios;
+create trigger notifica_comentario after insert on public.comentarios
+  for each row execute function public.notifica_comentario();
+
+create or replace function public.notifica_topico() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare m uuid;
+begin
+  for m in select * from public.mencoes(new.texto) loop
+    perform public.notifica(m, new.autor, 'mencao', null, new.id, null);
+  end loop;
+  return null;
+end $$;
+drop trigger if exists notifica_topico on public.topicos;
+create trigger notifica_topico after insert on public.topicos
+  for each row execute function public.notifica_topico();
+
+create or replace function public.notifica_gosto() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.notifica((select autor from public.publicacoes where id = new.publicacao), new.utilizador, 'gosto', new.publicacao, null, null);
+  return null;
+end $$;
+drop trigger if exists notifica_gosto on public.gostos;
+create trigger notifica_gosto after insert on public.gostos
+  for each row execute function public.notifica_gosto();
 
 -- ---------------------------------------------------------------- fotos (Storage)
 -- Pasta pública "fotos": qualquer pessoa vê; cada pessoa só envia e apaga na sua pasta.

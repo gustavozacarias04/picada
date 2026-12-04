@@ -1,6 +1,6 @@
 # Ligar a Comunidade (Supabase)
 
-A comunidade (perfis, publicações com fotos, comentários, fórum, gostos e denúncias) já está no site, mas escondida.
+A comunidade (perfis, publicações com fotos, comentários, fórum, notificações, gostos e denúncias) já está no site, mas escondida.
 Aparece sozinha quando o `SITE.supabase` em `js/config.js` tiver o URL e a chave pública.
 Leva uns 20 minutos, quase tudo cliques.
 
@@ -63,6 +63,8 @@ Só no painel:
 - **Fechar um tópico** a novas respostas: põe `fechado = true`.
 
 Limites contra abuso, por pessoa e por dia: 20 publicações, 10 tópicos, 60 comentários e 30 denúncias.
+
+As **notificações** (comentários nas tuas capturas, respostas aos teus tópicos, menções com @nome e gostos) são criadas pelo próprio servidor, ficam na tabela **notificacoes** e apagam-se sozinhas ao fim de 90 dias. Não é preciso fazer nada.
 - Para apagar uma conta, vai a **Authentication → Users → Delete user**. Apaga também o perfil, as publicações, os tópicos e os comentários.
 
 ## Custos

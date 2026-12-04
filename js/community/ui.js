@@ -39,7 +39,10 @@ export const spotById = (id) => SPOTS.find((s) => s.id === id);
 export function richText(s) {
   return esc(s)
     .replace(/\bhttps?:\/\/[^\s<]+?(?=[.,;:!?)]*(?:\s|<|&quot;|$))/g, (u) => `<a href="${u}" target="_blank" rel="nofollow ugc noopener">${u.replace(/^https?:\/\//, '').slice(0, 60)}</a>`)
-    .replace(/(^|[\s(])@([a-z0-9_.]{3,20})/g, (_m, a, u) => `${a}<a class="mention" href="perfil/?u=${u}">@${u}</a>`);
+    .replace(/(^|[\s(])@([a-z0-9_.]{3,20})/g, (_m, a, u) => {
+      const n = u.replace(/\.+$/, '').length >= 3 ? u.replace(/\.+$/, '') : u; // "@duarte." no fim da frase
+      return `${a}<a class="mention" href="perfil/?u=${n}">@${n}</a>${u.slice(n.length)}`;
+    });
 }
 export const nameOf = (p) => p?.nome || p?.nome_utilizador || '';
 

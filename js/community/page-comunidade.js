@@ -36,7 +36,7 @@ async function start() {
       one.classList.add('with-cmts');
       await showPosts($('#oneBox'), [p]);
       $('#oneBox').insertAdjacentHTML('afterend', '<div class="card" id="oneCmts"></div>');
-      commentsBlock($('#oneCmts'), { post: p.id });
+      commentsBlock($('#oneCmts'), { post: p.id }).then(toHash);
     } else $('#oneBox').innerHTML = '<p class="muted">Esta publicação já não existe ou foi escondida.</p>';
   }
   sideForum();
@@ -96,5 +96,12 @@ function side() {
     ${top.length ? `<h3>${I.fish()} O que se está a apanhar</h3><div class="side-list">${top.map(([n, c]) => `<a href="comunidade/?especie=${encodeURIComponent(n)}"><span>${esc(n)}</span><b>${c}</b></a>`).join('')}</div>` : ''}
     ${hot.length ? `<h3>${I.pin()} Pesqueiros com mais saídas</h3><div class="side-list">${hot.map(([s, n]) => `<a href="${s.id}/"><span>${esc(s.name)}</span><b>${n}</b></a>`).join('')}</div>` : ''}` : '';
 }
+
+// ligação direta a um comentário (#c123), por exemplo a partir de uma notificação
+function toHash() {
+  const el = /^#c\d+$/.test(location.hash) && $(location.hash);
+  if (el) { el.scrollIntoView({ block: 'center' }); el.classList.remove('new'); void el.offsetWidth; el.classList.add('new'); }
+}
+addEventListener('hashchange', toHash);
 
 start().catch((e) => { $('#feed').innerHTML = `<div class="warnbox lv2">${I.alert()}<div>${esc(niceError(e))}</div></div>`; });

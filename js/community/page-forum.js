@@ -132,9 +132,8 @@ async function thread(id) {
       try { await A.deleteTopic(t); toast('Tópico apagado.'); location.href = 'forum/'; } catch (e) { toast(niceError(e), 'bad'); }
     };
   } else $('#tpRep').onclick = () => (me ? reportDialog(t.id, A, 'topic') : (location.href = loginUrl()));
-  commentsBlock($('#replies'), { topic: t.id, closed: t.fechado });
+  commentsBlock($('#replies'), { topic: t.id, closed: t.fechado }).then(toHash);
   related(t);
-  if (location.hash.startsWith('#c')) setTimeout(() => $(location.hash)?.scrollIntoView({ block: 'center' }), 600);
 }
 
 // ao lado: outros tópicos do mesmo pesqueiro, espécie ou secção
@@ -147,5 +146,12 @@ async function related(t) {
     $('#secs').innerHTML = `<h3>${I.forum()} ${esc(label)}</h3><div class="side-list">${rows.map((x) => `<a href="forum/?t=${x.id}"><span>${esc(x.titulo)}</span><b>${x.respostas}</b></a>`).join('')}</div>`;
   } catch { /* fica a lista de secções */ }
 }
+
+// ligação direta a uma resposta (#c123), por exemplo a partir de uma notificação
+function toHash() {
+  const el = /^#c\d+$/.test(location.hash) && $(location.hash);
+  if (el) { el.scrollIntoView({ block: 'center' }); el.classList.remove('new'); void el.offsetWidth; el.classList.add('new'); }
+}
+addEventListener('hashchange', toHash);
 
 start().catch((e) => { main.innerHTML = fail(e); });

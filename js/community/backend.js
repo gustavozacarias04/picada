@@ -1,4 +1,4 @@
-// Comunidade: contas, perfis, publicações, gostos, comentários, fórum e denúncias.
+// Comunidade: contas, perfis, publicações, gostos, comentários, fórum, notificações e denúncias.
 // Duas implementações com a mesma interface:
 //  - Supabase (a real), ativa quando SITE.supabase tem URL e chave pública;
 //  - teste, só em localhost com ?mock (guarda tudo no browser), para experimentar sem servidor.
@@ -32,6 +32,7 @@ const POST_COLS = '*,perfil:perfis(nome_utilizador,nome,foto)';
 const TOPIC_COLS = POST_COLS;
 const COMMENT_COLS = 'id,autor,criado_em,publicacao,topico,texto,editado_em,oculto,perfil:perfis(nome_utilizador,nome,foto)';
 const REPORT_TO = { topic: 'topico', comment: 'comentario' };
+const NOTIF_COLS = 'id,tipo,criado_em,lida,publicacao,topico,comentario,ator:perfis!ator(nome_utilizador,nome,foto),pub:publicacoes(id,especie,maior_cm,quantidade),top:topicos(id,titulo),com:comentarios(id,texto)';
 
 // ------------------------------------------------------------------ Supabase
 async function supabaseApi() {
@@ -116,6 +117,22 @@ async function supabaseApi() {
     },
     async editComment(id, texto) { return must(await sb.from('comentarios').update({ texto }).eq('id', id).select(COMMENT_COLS).single()); },
     async deleteComment(id) { must(await sb.from('comentarios').delete().eq('id', id)); },
+    // notificações (só as minhas; o servidor cria-as)
+    async notifications({ limit = 30 } = {}) {
+      if (!(await uid())) return [];
+      return must(await sb.from('notificacoes').select(NOTIF_COLS).order('id', { ascending: false }).limit(limit));
+    },
+    async unreadCount() {
+      if (!(await uid())) return 0;
+      const { count, error } = await sb.from('notificacoes').select('id', { count: 'exact', head: true }).eq('lida', false);
+      if (error) throw new Error(error.message);
+      return count || 0;
+    },
+    async markRead(ids = null) {
+      let q = sb.from('notificacoes').update({ lida: true }).eq('lida', false);
+      if (ids) q = q.in('id', ids);
+      must(await q);
+    },
     async deleteAccount() {
       const id = await uid(); if (!id) return;
       const files = must(await sb.storage.from('fotos').list(id, { limit: 1000 }));
@@ -131,7 +148,12 @@ function mockApi() {
   const K = 'mock.db';
   const load = () => { try { return JSON.parse(localStorage.getItem(K)); } catch { return null; } };
   const save = (db) => localStorage.setItem(K, JSON.stringify(db));
-  const db = () => { const d = load() || seed(); if (!d.topicos) { seedForum(d); save(d); } return d; };
+  const db = () => {
+    const d = load() || seed();
+    if (!d.topicos) { seedForum(d); save(d); }
+    if (!d.notificacoes) { d.notificacoes = []; d.comentarios.forEach((c) => notifyComment(d, c)); save(d); }
+    return d;
+  };
   const sess = () => { try { return JSON.parse(localStorage.getItem('mock.sess')); } catch { return null; } };
   const wait = (ms = 120) => new Promise((r) => setTimeout(r, ms));
   const listeners = [];
@@ -183,9 +205,9 @@ function mockApi() {
       const p = { ...row, id: (d.seq = (d.seq || 100) + 1), autor: s.id, criado_em: new Date().toISOString(), gostos: 0, comentarios: 0, denuncias: 0, oculto: false };
       d.publicacoes.push(p); save(d); return withProfile(d, p);
     },
-    async deletePost(p) { const d = db(); d.publicacoes = d.publicacoes.filter((x) => x.id !== p.id); d.comentarios = d.comentarios.filter((c) => c.publicacao !== p.id); d.gostos = d.gostos.filter((g) => g.publicacao !== p.id); save(d); this.removePhotos(p.fotos || []); },
+    async deletePost(p) { const d = db(); d.publicacoes = d.publicacoes.filter((x) => x.id !== p.id); d.comentarios = d.comentarios.filter((c) => c.publicacao !== p.id); d.notificacoes = (d.notificacoes || []).filter((n) => n.publicacao !== p.id); d.gostos = d.gostos.filter((g) => g.publicacao !== p.id); save(d); this.removePhotos(p.fotos || []); },
     async myLikes(ids) { const s = sess(); return new Set(s ? db().gostos.filter((g) => g.utilizador === s.id && ids.includes(g.publicacao)).map((g) => g.publicacao) : []); },
-    async like(id) { const s = sess(); const d = db(); if (d.gostos.some((g) => g.publicacao === id && g.utilizador === s.id)) return; d.gostos.push({ publicacao: id, utilizador: s.id }); d.publicacoes.find((p) => p.id === id).gostos++; save(d); },
+    async like(id) { const s = sess(); const d = db(); if (d.gostos.some((g) => g.publicacao === id && g.utilizador === s.id)) return; d.gostos.push({ publicacao: id, utilizador: s.id }); const p = d.publicacoes.find((x) => x.id === id); p.gostos++; notify(d, p.autor, s.id, 'gosto', { publicacao: id }); save(d); },
     async unlike(id) { const s = sess(); const d = db(); const n = d.gostos.length; d.gostos = d.gostos.filter((g) => !(g.publicacao === id && g.utilizador === s.id)); if (d.gostos.length < n) d.publicacoes.find((p) => p.id === id).gostos--; save(d); },
     async report(id, motivo, kind = 'post') {
       await wait(); const s = sess(); const d = db();
@@ -213,14 +235,14 @@ function mockApi() {
       if (!row.titulo || row.titulo.length < 5) throw new Error('topicos_titulo_check');
       const now = new Date().toISOString();
       const t = { ...row, id: (d.seq = (d.seq || 100) + 1), autor: s.id, criado_em: now, ultima_atividade: now, respostas: 0, denuncias: 0, oculto: false, fixo: false, fechado: false, editado_em: null };
-      d.topicos.push(t); save(d); return withProfile(d, t);
+      d.topicos.push(t); mentions(d, t.texto).forEach((m) => notify(d, m, s.id, 'mencao', { topico: t.id })); save(d); return withProfile(d, t);
     },
     async updateTopic(id, { titulo, texto }) {
       await wait(); const s = sess(); const d = db(); const t = d.topicos.find((x) => x.id === id && x.autor === s?.id);
       if (!t) throw new Error('Sem permissão.');
       Object.assign(t, { titulo, texto, editado_em: new Date().toISOString() }); save(d); return withProfile(d, t);
     },
-    async deleteTopic(t) { const d = db(); d.topicos = d.topicos.filter((x) => x.id !== t.id); d.comentarios = d.comentarios.filter((c) => c.topico !== t.id); save(d); this.removePhotos(t.fotos || []); },
+    async deleteTopic(t) { const d = db(); d.topicos = d.topicos.filter((x) => x.id !== t.id); d.comentarios = d.comentarios.filter((c) => c.topico !== t.id); d.notificacoes = d.notificacoes.filter((n) => n.topico !== t.id); save(d); this.removePhotos(t.fotos || []); },
     // comentários
     async comments({ post, topic }) {
       await wait(); const d = db();
@@ -233,14 +255,25 @@ function mockApi() {
       if (!parent || parent.oculto) throw new Error(post ? 'Esta publicação já não aceita comentários.' : 'Este tópico já não aceita respostas.');
       if (parent.fechado) throw new Error('Este tópico está fechado.');
       const c = { id: (d.seq = (d.seq || 100) + 1), autor: s.id, criado_em: new Date().toISOString(), publicacao: post || null, topico: topic || null, texto, editado_em: null, denuncias: 0, oculto: false };
-      d.comentarios.push(c); bump(d, c, 1); save(d); return withProfile(d, c);
+      d.comentarios.push(c); bump(d, c, 1); notifyComment(d, c); save(d); return withProfile(d, c);
     },
     async editComment(id, texto) {
       await wait(); const s = sess(); const d = db(); const c = d.comentarios.find((x) => x.id === id && x.autor === s?.id);
       if (!c) throw new Error('Sem permissão.');
       Object.assign(c, { texto, editado_em: new Date().toISOString() }); save(d); return withProfile(d, c);
     },
-    async deleteComment(id) { const d = db(); const c = d.comentarios.find((x) => x.id === id); if (!c) return; d.comentarios = d.comentarios.filter((x) => x !== c); if (!c.oculto) bump(d, c, -1, false); save(d); },
+    async deleteComment(id) { const d = db(); const c = d.comentarios.find((x) => x.id === id); if (!c) return; d.comentarios = d.comentarios.filter((x) => x !== c); d.notificacoes = d.notificacoes.filter((n) => n.comentario !== id); if (!c.oculto) bump(d, c, -1, false); save(d); },
+    // notificações
+    async notifications({ limit = 30 } = {}) {
+      await wait(); const s = sess(); if (!s) return []; const d = db();
+      const prof = (id) => (({ nome_utilizador, nome, foto }) => ({ nome_utilizador, nome, foto }))(d.perfis.find((p) => p.id === id) || {});
+      return d.notificacoes.filter((n) => n.destinatario === s.id).sort((a, b) => b.id - a.id).slice(0, limit).map((n) => {
+        const p = d.publicacoes.find((x) => x.id === n.publicacao && !x.oculto), t = d.topicos.find((x) => x.id === n.topico && !x.oculto), c = d.comentarios.find((x) => x.id === n.comentario && !x.oculto);
+        return { ...n, ator: prof(n.ator), pub: p ? { id: p.id, especie: p.especie, maior_cm: p.maior_cm, quantidade: p.quantidade } : null, top: t ? { id: t.id, titulo: t.titulo } : null, com: c ? { id: c.id, texto: c.texto } : null };
+      });
+    },
+    async unreadCount() { const s = sess(); return s ? db().notificacoes.filter((n) => n.destinatario === s.id && !n.lida).length : 0; },
+    async markRead(ids = null) { const s = sess(); const d = db(); d.notificacoes.forEach((n) => { if (n.destinatario === s?.id && (!ids || ids.includes(n.id))) n.lida = true; }); save(d); },
     async deleteAccount() {
       const s = sess(); const d = db();
       d.publicacoes.filter((p) => p.autor === s.id).forEach((p) => this.removePhotos(p.fotos));
@@ -252,9 +285,28 @@ function mockApi() {
       const alive = new Set([...d.publicacoes, ...d.topicos].map((x) => x.id));
       d.comentarios = d.comentarios.filter((c) => c.autor !== s.id && alive.has(c.publicacao || c.topico));
       d.gostos = d.gostos.filter((g) => g.utilizador !== s.id);
+      d.notificacoes = d.notificacoes.filter((n) => n.destinatario !== s.id && n.ator !== s.id);
       save(d); await this.signOut();
     },
   };
+
+  // notificações, como os gatilhos do servidor
+  function notify(d, dest, ator, tipo, ref = {}) {
+    if (!dest || dest === ator) return;
+    if (tipo === 'gosto' && d.notificacoes.some((n) => n.tipo === 'gosto' && n.destinatario === dest && n.ator === ator && n.publicacao === ref.publicacao)) return;
+    d.notificacoes.push({ id: (d.seq = (d.seq || 100) + 1), destinatario: dest, ator, tipo, publicacao: ref.publicacao || null, topico: ref.topico || null, comentario: ref.comentario || null, criado_em: ref.at || new Date().toISOString(), lida: false });
+  }
+  function mentions(d, t) {
+    const names = new Set();
+    for (const m of String(t).matchAll(/(?:^|[\s(])@([a-z0-9_.]{3,20})/g)) { names.add(m[1]); names.add(m[1].replace(/\.+$/, '')); }
+    return d.perfis.filter((p) => names.has(p.nome_utilizador)).slice(0, 5).map((p) => p.id);
+  }
+  function notifyComment(d, c) {
+    const owner = c.publicacao ? d.publicacoes.find((p) => p.id === c.publicacao)?.autor : d.topicos.find((t) => t.id === c.topico)?.autor;
+    const ref = { publicacao: c.publicacao, topico: c.topico, comentario: c.id, at: c.criado_em };
+    notify(d, owner, c.autor, c.publicacao ? 'comentario' : 'resposta', ref);
+    mentions(d, c.texto).filter((m) => m !== owner).forEach((m) => notify(d, m, c.autor, 'mencao', ref));
+  }
 
   // contadores, como os do servidor
   function bump(d, c, k, touch = k > 0) {
@@ -276,13 +328,17 @@ function mockApi() {
       [1, 'u-demo1', 'Com 2 m a Mata fica difícil. Tenta mais para sul, onde a praia é mais abrigada.'],
     ];
     d.topicos = T.map(([autor, seccao, titulo, texto, pesqueiro, especie, regiao, h], i) => ({ id: ++d.seq, autor, seccao, titulo, texto, pesqueiro, especie, regiao, fotos: [], respostas: 0, criado_em: ago(h), ultima_atividade: ago(h), editado_em: null, denuncias: 0, oculto: false, fixo: false, fechado: false }));
-    d.comentarios = [];
+    d.comentarios = []; d.notificacoes = [];
     C.forEach(([k, autor, texto], i) => {
       const t = d.topicos[k], c = { id: ++d.seq, autor, criado_em: ago(T[k][7] - 1 - i), publicacao: null, topico: t.id, texto, editado_em: null, denuncias: 0, oculto: false };
-      d.comentarios.push(c); t.respostas++; t.ultima_atividade = c.criado_em;
+      d.comentarios.push(c); t.respostas++; t.ultima_atividade = c.criado_em; notifyComment(d, c);
     });
     const p = d.publicacoes.find((x) => x.especie === 'Robalo');
-    if (p) { d.comentarios.push({ id: ++d.seq, autor: 'u-demo2', criado_em: ago(2), publicacao: p.id, topico: null, texto: 'Grande robalo! Foi com lula?', editado_em: null, denuncias: 0, oculto: false }); p.comentarios = 1; }
+    if (p) {
+      const c = { id: ++d.seq, autor: 'u-demo2', criado_em: ago(2), publicacao: p.id, topico: null, texto: 'Grande robalo! Foi com lula?', editado_em: null, denuncias: 0, oculto: false };
+      d.comentarios.push(c); p.comentarios = 1; notifyComment(d, c);
+      notify(d, p.autor, 'u-demo3', 'gosto', { publicacao: p.id, at: ago(5) });
+    }
   }
 
   // dados de exemplo, com fotos desenhadas na hora (só no modo de teste)
