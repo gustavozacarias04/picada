@@ -10,10 +10,13 @@ const cached = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catc
 const N_KEY = 'notif.n';
 
 export function mountHeader() {
-  if (!communityOn()) return;
   const top = document.querySelector('.top-in');
-  if (!top || top.querySelector('.acct')) return;
+  if (!top || top.querySelector('.top-link')) return;
   const here = location.pathname;
+  if (!communityOn()) { // ainda sem servidor: só a ligação para a página "em breve"
+    top.querySelector('.pick')?.insertAdjacentHTML('beforebegin', `<a class="top-link ${/\/(comunidade|forum)\/$/.test(here) ? 'on' : ''}" href="comunidade/">${I.users()}<span>Comunidade</span><em class="soon-pill">em breve</em></a>`);
+    return;
+  }
   top.querySelector('.pick')?.insertAdjacentHTML('beforebegin', `<a class="top-link ${/\/(comunidade|forum)\/$/.test(here) ? 'on' : ''}" href="comunidade/">${I.users()}<span>Comunidade</span></a>`);
   top.insertAdjacentHTML('beforeend', `<div class="bell-w" hidden>
       <button class="bell" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Notificações">${I.bell()}<b class="bell-n" hidden></b></button>

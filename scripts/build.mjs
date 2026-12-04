@@ -518,10 +518,31 @@ const cmTabs = (on) => `<nav class="cm-tabs" aria-label="Comunidade">
     <a href="comunidade/" ${on === 'c' ? 'aria-current="page"' : ''}>${I.camera()} Capturas</a>
     <a href="forum/" ${on === 'f' ? 'aria-current="page"' : ''}>${I.forum()} Fórum</a>
   </nav>`;
+// Enquanto o Supabase não está ligado, as páginas da comunidade mostram o que aí vem.
+// O conteúdo a sério fica no HTML, escondido; em localhost com ?mock aparece no lugar disto.
+const SOON = (forum) => `<section class="soon" id="soon">
+    <div class="soon-hero">
+      <span class="soon-tag">Em breve</span>
+      <h1>${forum ? `${I.forum()} Fórum da Picada` : `${I.users()} Comunidade da Picada`}</h1>
+      <p class="lead">${forum ? 'Um fórum para quem pesca em Portugal perguntar, ajudar e combinar saídas.' : 'Um sítio para quem pesca em Portugal partilhar o que apanha, perguntar e ajudar.'} Está quase pronto.</p>
+    </div>
+    <div class="soon-grid">
+      <div class="soon-card">${I.camera()}<b>Capturas com fotos</b><p>Publica o que apanhaste: espécie, tamanho, isco e a nota que a Picada dava para essa hora.</p></div>
+      <div class="soon-card">${I.forum()}<b>Fórum</b><p>Técnicas e iscos, material, leis e licenças, e como está o mar em cada sítio.</p></div>
+      <div class="soon-card">${I.pin()}<b>Ligado a cada pesqueiro</b><p>Na página de cada pesqueiro vais ver as capturas e as conversas de quem lá esteve.</p></div>
+      <div class="soon-card">${I.lock()}<b>Pesqueiros secretos ficam secretos</b><p>Podes mostrar só a região. A localização GPS sai das fotos antes de saírem do telemóvel.</p></div>
+      <div class="soon-card">${I.bell()}<b>Avisos</b><p>Sabes logo quando alguém comenta as tuas capturas, te responde ou te menciona.</p></div>
+      <div class="soon-card">${I.chart()}<b>A nota posta à prova</b><p>Cada saída registada, com ou sem peixe, mostra se a previsão acerta.</p></div>
+    </div>
+    <div class="soon-next">
+      <b>Enquanto não abre</b>
+      <div class="soon-btns"><a class="btn" href="./">${I.pin()} Ver a previsão</a><a class="btn ghost" href="dicas/">${I.hook()} Dicas de pesca</a></div>
+    </div>
+  </section>`;
 const cmPages = [
   { dir: 'comunidade', script: 'community/page-comunidade', title: `Comunidade — capturas de quem pesca em Portugal | ${SITE.name}`,
     desc: 'Capturas reais publicadas por pescadores em Portugal: espécie, tamanho, isco, pesqueiro e a nota da Picada para essa hora.',
-    body: `<main class="cm-page">
+    body: `<main class="cm-page">${COMMUNITY ? '' : SOON(false)}<div class="cm-app" id="cmApp"${COMMUNITY ? '' : ' hidden'}>
   <section class="cm-hero">
     <div><h1>${I.users()} Comunidade</h1><p class="lead">O que se está a apanhar, onde e com que isco — publicado por quem lá esteve.</p></div>
     <button class="btn" type="button" id="publish">${I.camera()} Publicar captura</button>
@@ -543,10 +564,10 @@ const cmPages = [
       ${RULES_HTML}
     </aside>
   </div>
-</main>` },
+</div></main>` },
   { dir: 'forum', script: 'community/page-forum', title: `Fórum de pesca — perguntas, dicas e saídas | ${SITE.name}`,
     desc: 'Fórum de pesca em Portugal: técnicas e iscos, pesqueiros e condições do mar, material, leis e saídas em grupo.',
-    body: `<main class="cm-page">
+    body: `<main class="cm-page">${COMMUNITY ? '' : SOON(true)}<div class="cm-app" id="cmApp"${COMMUNITY ? '' : ' hidden'}>
   <section class="cm-hero">
     <div><h1>${I.forum()} Fórum</h1><p class="lead">Perguntas, dicas e conversas entre quem pesca em Portugal.</p></div>
     <button class="btn" type="button" id="newTopic">${I.plus()} Novo tópico</button>
@@ -559,7 +580,7 @@ const cmPages = [
       ${RULES_HTML}
     </aside>
   </div>
-</main>` },
+</div></main>` },
   { dir: 'perfil', script: 'community/page-perfil', noindex: true, title: `Perfil | ${SITE.name}`, desc: 'Perfil de pescador na Picada.',
     body: '<main class="cm-page narrow"><div id="perfil"><div class="skeleton" style="height:260px"></div></div></main>' },
   { dir: 'entrar', script: 'community/page-entrar', noindex: true, title: `Entrar | ${SITE.name}`, desc: 'Entra na Picada para publicar as tuas capturas.',

@@ -16,7 +16,8 @@ let A, last = null, all = [];
 
 async function start() {
   const feed = $('#feed');
-  if (!communityOn()) { feed.innerHTML = '<p class="muted">A comunidade ainda não abriu. Volta em breve!</p>'; $('#cmBar').hidden = true; return; }
+  if (!communityOn()) return; // fica a página "em breve", que já vem no HTML
+  $('#soon')?.remove(); if ($('#cmApp')) $('#cmApp').hidden = false;
   A = await api();
   if (await A.user()) A.me().then(cacheMe).catch(() => {});
   $('#fRegiao').innerHTML = `<option value="">Todas as regiões</option>${REGIONS.map((r) => `<option ${r === filt.regiao ? 'selected' : ''}>${esc(r)}</option>`).join('')}`;

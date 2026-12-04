@@ -18,7 +18,8 @@ const main = $('#forum');
 const fail = (e) => `<div class="warnbox lv2">${I.alert()}<div>Não foi possível carregar: ${esc(niceError(e))}</div></div>`;
 
 async function start() {
-  if (!communityOn()) { main.innerHTML = '<p class="muted">A comunidade ainda não abriu. Volta em breve!</p>'; $('#newTopic').hidden = true; return; }
+  if (!communityOn()) return; // fica a página "em breve", que já vem no HTML
+  $('#soon')?.remove(); if ($('#cmApp')) $('#cmApp').hidden = false;
   A = await api();
   if (await A.user()) { me = await A.me().catch(() => null); if (me) cacheMe(me); }
   $('#newTopic').onclick = () => openTopicComposer({ spot: filt.pesqueiro || null, especie: filt.especie || null, seccao: filt.seccao || null });
